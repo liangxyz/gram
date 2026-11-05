@@ -85,6 +85,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/controls/history_view_characters_limit.h"
 #include "history/view/controls/history_view_compose_ai_button.h"
 #include "history/view/controls/history_view_compose_ai_tooltip.h"
+#include "history/view/controls/history_view_bot_menu_hold.h"
 #include "history/view/controls/history_view_compose_media_edit_manager.h"
 #include "history/view/controls/history_view_compose_stash_hint.h"
 #include "history/view/controls/history_view_forward_panel.h"
@@ -97,7 +98,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/controls/history_view_webpage_processor.h"
 #include "history/view/history_view_reply.h"
 #include "history/view/history_view_schedule_box.h"
-#include "history/view/history_view_webpage_preview.h"
 #include "inline_bots/bot_attach_web_view.h"
 #include "inline_bots/inline_results_widget.h"
 #include "inline_bots/inline_bot_result.h"
@@ -111,7 +111,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/session/send_as_peers.h"
 #include "media/audio/media_audio_capture.h"
 #include "media/audio/media_audio.h"
-#include "menu/menu_checked_action.h"
 #include "mtproto/mtproto_config.h"
 #include "menu/menu_send.h"
 #include "settings/sections/settings_premium.h"
@@ -123,7 +122,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/ui_utility.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/dropdown_menu.h"
-#include "ui/widgets/popup_menu.h"
 #include "ui/text/format_values.h"
 #include "ui/controls/compose_ai_button_factory.h"
 #include "ui/controls/emoji_button.h"
@@ -139,6 +137,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/effects/reaction_fly_animation.h"
 #include "webrtc/webrtc_environment.h"
 #include "window/window_adaptive.h"
+#include "window/window_controller.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
 #include "mainwindow.h"
@@ -148,9 +147,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_credits.h"
 #include "styles/style_iv.h"
 #include "styles/style_layers.h"
-#include "styles/style_menu_icons.h"
 
-#include <QShortcut>
+#include <QtWidgets/QApplication>
 
 namespace HistoryView {
 namespace {
@@ -416,7 +414,7 @@ void FieldHeader::init() {
 		} else if (isEditingMessage()) {
 			st::historyEditIcon.paint(p, position, width());
 		} else if (const auto reply = displayedReplyingToMessage(); reply.replying()) {
-			if (!reply.quote.empty()) {
+			if (!HistoryView::Reply::ComposePreviewQuote(reply).empty()) {
 				st::historyQuoteIcon.paint(p, position, width());
 			} else {
 				st::historyReplyIcon.paint(p, position, width());
@@ -588,11 +586,12 @@ void FieldHeader::updateShownMessageText() {
 		.repaint = [=] { customEmojiRepaint(); },
 	});
 	const auto reply = displayedReplyingToMessage();
+	const auto &quote = HistoryView::Reply::ComposePreviewQuote(reply);
 	_shownMessageText.setMarkedText(
 		st::messageTextStyle,
-		((isEditingMessage() || reply.quote.empty())
+		((isEditingMessage() || quote.empty())
 			? _shownMessage->inReplyText()
-			: reply.quote),
+			: quote),
 		Ui::DialogTextOptions(),
 		context);
 }
@@ -2945,6 +2944,7 @@ void ComposeControls::init() {
 	initWriteRestriction();
 	initVoiceRecordBar();
 	initKeyHandler();
+	initEnhancedShortcuts();
 	initEditStarsButton();
 	_minStarsCount.changes() | rpl::on_next([=] {
 		initEditStarsButton();
@@ -3306,6 +3306,45 @@ void ComposeControls::initKeyHandler() {
 	});
 }
 
+void ComposeControls::initEnhancedShortcuts() {
+	Shortcuts::Requests(
+	) | rpl::filter([=] {
+		return _regularWindow
+			&& _history
+			&& _mode == Mode::Normal
+			&& !_wrap->isHidden()
+			&& !_field->isHidden()
+			&& _wrap->window()->isActiveWindow()
+			&& !_regularWindow->window().locked()
+			&& !_regularWindow->isLayerShown()
+			&& QApplication::focusWidget() == _field->rawTextEdit().get();
+	}) | rpl::on_next([=](not_null<Shortcuts::Request*> request) {
+		using Command = Shortcuts::Command;
+		using Section = Dialogs::EntryState::Section;
+		const auto sections = {
+			Section::History,
+			Section::Replies,
+			Section::SavedSublist,
+		};
+		if (!ranges::contains(sections, _currentDialogsEntryState.section)) {
+			return;
+		}
+		canEditLinkPreview()
+			&& request->check(Command::EditLinkPreview, 1)
+			&& request->handle([=] {
+				editLinkPreview();
+				return true;
+			});
+		!_botUseVideoStream
+			&& Ui::CanChooseBotUse(_history->peer)
+			&& request->check(Command::ChooseBotUse, 1)
+			&& request->handle([=] {
+				Ui::ShowChooseBotUse(_history->peer, _show);
+				return true;
+			});
+	}, _wrap->lifetime());
+}
+
 void ComposeControls::initField() {
 	_field->setMaxHeight(st::historyComposeFieldMaxHeight);
 	updateSubmitSettings();
@@ -3372,26 +3411,6 @@ void ComposeControls::initField() {
 	_field->setEditLanguageCallback(DefaultEditLanguageCallback(_show));
 
 	const auto rawTextEdit = _field->rawTextEdit().get();
-	const auto linkPreviewShortcut = new QShortcut(
-		QKeySequence("ctrl+shift+k"),
-		rawTextEdit,
-		nullptr,
-		nullptr,
-		Qt::WidgetShortcut);
-	QObject::connect(linkPreviewShortcut, &QShortcut::activated, [=] {
-		editLinkPreview();
-	});
-	const auto botUseShortcut = new QShortcut(
-		QKeySequence("ctrl+shift+b"),
-		rawTextEdit,
-		nullptr,
-		nullptr,
-		Qt::WidgetShortcut);
-	QObject::connect(botUseShortcut, &QShortcut::activated, [=] {
-		if (_history && !_botUseVideoStream) {
-			Ui::ShowChooseBotUse(_history->peer, _show);
-		}
-	});
 	rpl::merge(
 		_field->scrollTop().changes() | rpl::to_empty,
 		base::qt_signal_producer(
@@ -4576,7 +4595,7 @@ void ComposeControls::initVoiceRecordBar() {
 		updateAiButtonVisibility();
 		updateSendAsFileVisibility();
 		updateExpandButtonVisibility();
-	}, _wrap->lifetime());
+	}, _recordingStateLifetime);
 
 	_voiceRecordBar->setStartRecordingFilter([=] {
 		const auto error = [&]() -> Data::SendError {
@@ -4663,7 +4682,8 @@ void ComposeControls::initVoiceRecordBar() {
 		return Ui::AppInFocus();
 	}) | rpl::on_next([=](not_null<Shortcuts::Request*> request) {
 		using Command = Shortcuts::Command;
-		if (showRecordButton()
+		if (_history
+			&& showRecordButton()
 			&& Data::CanSendAnything(_history->peer, !_topicRootId)) {
 			const auto isVoice = request->check(Command::RecordVoice, 1);
 			const auto isRound = !isVoice
@@ -4676,7 +4696,8 @@ void ComposeControls::initVoiceRecordBar() {
 				return false;
 			});
 		}
-		_field
+		_history
+			&& _field
 			&& _field->isVisible()
 			&& Data::CanSendTexts(_history->peer)
 			&& request->check(Command::ComposeAiApplyInPlace, 1)
@@ -4691,11 +4712,15 @@ void ComposeControls::initVoiceRecordBar() {
 				return true;
 			});
 		_preview
-			&& (_previewShown || _preview->draft().removed)
+			&& (_previewShown
+				|| _preview->draft().removed
+				|| _preview->disabled())
 			&& request->check(Command::ToggleWebPagePreview, 1)
 			&& request->handle([=] {
 				if (_previewShown) {
 					_preview->apply({ .removed = true });
+				} else if (_preview->disabled()) {
+					_preview->setDisabled(false);
 				} else {
 					_preview->restore();
 				}
@@ -5108,7 +5133,7 @@ void ComposeControls::updateSendButtonType() {
 		return perMessage * messages;
 	}();
 	_send->setState({
-		.type = type,
+		.type = (delay > 0) ? Type::Slowmode : type,
 		.fillBgOverride = (_chosenStarsCount.value_or(0)
 			? Ui::ColorFromSerialized(StarsColoringForCount(
 				appConfig.groupCallColorings(),
@@ -5688,6 +5713,20 @@ bool ComposeControls::refreshBotMenuButton() {
 			},
 			[=] { updateControlsGeometry(_wrap->size()); },
 			session().data().customEmojiManager().factory());
+		_botMenu->lifetime().make_state<Controls::BotMenuHoldTracker>(
+			_botMenu.get(),
+			Controls::kBotMenuHoldDuration,
+			[=] {
+				if (!_autocomplete) {
+					return;
+				} else if (_autocomplete->isHidden()) {
+					_autocomplete->showFiltered(
+						_history->peer,
+						u"/"_q,
+						true);
+				}
+				_autocomplete->startPressDragSelect();
+			});
 		_botMenuPeer = bot->id;
 		orderControls();
 	}
@@ -6137,24 +6176,37 @@ void ComposeControls::cancelEditMessage() {
 	updateControlsGeometry(_wrap->size());
 }
 
-void ComposeControls::maybeCancelEditMessage() {
+void ComposeControls::confirmDiscardEdit(Fn<void()> proceed) {
 	Expects(_history != nullptr);
 
-	const auto item = _history->owner().message(_header->editMsgId());
+	const auto history = _history;
+	const auto key = draftKey(DraftType::Edit);
+	const auto editId = editingMessageId();
+	const auto guarded = crl::guard(_wrap.get(), [=] {
+		if (_history == history
+			&& draftKey(DraftType::Edit) == key
+			&& editingMessageId() == editId) {
+			proceed();
+		}
+	});
+	const auto item = _history->owner().message(editId);
 	if (item && EditTextChanged(item, _field->getTextWithTags())) {
-		const auto guard = _field.get();
 		_show->show(Ui::MakeConfirmBox({
 			.text = tr::lng_cancel_edit_post_sure(),
-			.confirmed = crl::guard(guard, [this](Fn<void()> &&close) {
-				cancelEditMessage();
+			.confirmed = [=](Fn<void()> &&close) {
+				guarded();
 				close();
-			}),
+			},
 			.confirmText = tr::lng_cancel_edit_post_yes(),
 			.cancelText = tr::lng_cancel_edit_post_no(),
 		}));
 	} else {
-		cancelEditMessage();
+		guarded();
 	}
+}
+
+void ComposeControls::maybeCancelEditMessage() {
+	confirmDiscardEdit([=] { cancelEditMessage(); });
 }
 
 void ComposeControls::replyToMessage(FullReplyTo id) {
@@ -6396,23 +6448,34 @@ void ComposeControls::initWebpageProcess() {
 	_header->previewReady(_preview->parsedValue());
 }
 
-void ComposeControls::editLinkPreview() {
+bool ComposeControls::canEditLinkPreview() const {
 	if (_mode != Mode::Normal
 		|| !_history
 		|| !_preview
-		|| !_field->isVisible()
+		|| _field->isHidden()
+		|| _voiceRecordBar->isActive()
 		|| _history->peer->amRestricted(ChatRestriction::EmbedLinks)) {
-		return;
+		return false;
 	}
 	if (isEditingMessage()) {
 		const auto item = _history->owner().message(_header->editMsgId());
 		if (!item) {
-			return;
+			return false;
 		}
 		const auto media = item->media();
 		if (media && !media->webpage()) {
-			return;
+			return false;
 		}
+	} else if (_writeRestriction.current()
+		|| !Data::CanSendTexts(_history->peer)) {
+		return false;
+	}
+	return true;
+}
+
+void ComposeControls::editLinkPreview() {
+	if (!canEditLinkPreview()) {
+		return;
 	}
 	const auto draft = _preview->draft();
 	const auto initialUrl = draft.removed ? QString() : draft.url;
@@ -6859,51 +6922,6 @@ rpl::producer<bool> SendDisabledBySlowmode(not_null<PeerData*> peer) {
 			channel->slowmodeAppliedValue(),
 			std::move(hasSendingMessage),
 			_1 && _2);
-}
-
-void ShowPhotoEditSpoilerMenu(
-		not_null<Ui::RpWidget*> parent,
-		not_null<HistoryItem*> item,
-		const std::optional<bool> &override,
-		Fn<void(bool)> callback) {
-	const auto media = item->media();
-	const auto hasPreview = media && media->hasReplyPreview();
-	const auto preview = hasPreview ? media->replyPreview() : nullptr;
-	if (!preview) {
-		return;
-	}
-	const auto spoilered = override
-		? (*override)
-		: (preview && media->hasSpoiler());
-	const auto menu = Ui::CreateChild<Ui::PopupMenu>(
-		parent,
-		st::popupMenuWithIcons);
-	Menu::AddCheckedAction(
-		menu,
-		tr::lng_context_spoiler_effect(tr::now),
-		[=] { callback(!spoilered); },
-		&st::menuIconSpoiler,
-		spoilered);
-	menu->popup(QCursor::pos());
-}
-
-Image *MediaPreviewWithOverriddenSpoiler(
-		not_null<HistoryItem*> item,
-		bool spoiler) {
-	if (const auto media = item->media()) {
-		if (const auto photo = media->photo()) {
-			return photo->getReplyPreview(
-				item->fullId(),
-				item->history()->peer,
-				spoiler);
-		} else if (const auto document = media->document()) {
-			return document->getReplyPreview(
-				item->fullId(),
-				item->history()->peer,
-				spoiler);
-		}
-	}
-	return nullptr;
 }
 
 } // namespace HistoryView

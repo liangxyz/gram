@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/platform/base_platform_info.h"
 #include "base/platform/base_platform_file_utilities.h"
 #include "ui/main_queue_processor.h"
+#include "core/app_name.h"
 #include "core/crash_reports.h"
 #include "core/update_checker.h"
 #include "core/sandbox.h"
@@ -79,14 +80,17 @@ FilteredCommandLineArguments::FilteredCommandLineArguments(
 		pushArgument(argv[i]);
 	}
 
-#if defined Q_OS_WIN || defined Q_OS_MAC
+#ifdef Q_OS_WIN
+	// WHY: as in Qt 5, GDI draws at dpr 1 following the system smoothing,
+	// and unlike DirectWrite it doesn't keep every font file mapped.
+	pushArgument("-platform");
+	pushArgument((OptionFreeType.value() || OptionHighDpiDownscale.value())
+		? "windows:fontengine=freetype"
+		: "windows:fontengine=gdi");
+#elif defined Q_OS_MAC
 	if (OptionFreeType.value() || OptionHighDpiDownscale.value()) {
 		pushArgument("-platform");
-#ifdef Q_OS_WIN
-		pushArgument("windows:fontengine=freetype");
-#else // Q_OS_WIN
 		pushArgument("cocoa:fontengine=freetype");
-#endif // !Q_OS_WIN
 	}
 #endif // Q_OS_WIN || Q_OS_MAC
 
@@ -340,7 +344,7 @@ void Launcher::init() {
 	prepareSettings();
 	initQtMessageLogging();
 
-	QApplication::setApplicationName(u"Yurigram"_q);
+	QApplication::setApplicationName(AppName.utf16());
 
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
 	// fallback session management is useless for tdesktop since it doesn't have

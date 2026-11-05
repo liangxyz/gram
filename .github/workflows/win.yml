@@ -17,7 +17,7 @@ jobs:
     strategy:
       matrix:
         arch: [x64]
-        qt: [""]
+        qt: [qt6]
         generator: ["Ninja Multi-Config"]
 
     env:
@@ -117,8 +117,8 @@ jobs:
           path: |
             ${{ env.LibrariesPath }}\[qQ]t[_-]*
             ${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
-          key: ${{ runner.OS }}-${{ matrix.arch }}-${{ matrix.qt || 'qt' }}-${{ env.CACHE_KEY }}
-          restore-keys: ${{ runner.OS }}-${{ matrix.arch }}-${{ matrix.qt || 'qt' }}-
+          key: ${{ runner.OS }}-${{ matrix.arch }}-${{ matrix.qt }}-${{ env.CACHE_KEY }}
+          restore-keys: ${{ runner.OS }}-${{ matrix.arch }}-${{ matrix.qt }}-
 
       - name: Libraries.
         id: build-libs
@@ -197,7 +197,7 @@ jobs:
     strategy:
       matrix:
         arch: [x64]
-        qt: [""]
+        qt: [qt6]
         generator: ["Ninja Multi-Config"]
 
     env:
@@ -297,7 +297,7 @@ jobs:
           path: |
             ${{ env.LibrariesPath }}\[qQ]t[_-]*
             ${{ env.LibrariesPath }}\cache_keys\[qQ]t[_-]*
-          key: ${{ runner.OS }}-${{ matrix.arch }}-${{ matrix.qt || 'qt' }}-${{ env.CACHE_KEY }}
+          key: ${{ runner.OS }}-${{ matrix.arch }}-${{ matrix.qt }}-${{ env.CACHE_KEY }}
           fail-on-cache-miss: true
 
       - name: Libraries.
@@ -321,10 +321,6 @@ jobs:
             esac
             echo "Architecture from matrix: $ARCH"
             ARTIFACT_NAME="${ARTIFACT_NAME}_${VERSION}_${ARCH}"
-          fi
-
-          if [ -n "${{ matrix.qt }}" ]; then
-            ARTIFACT_NAME="${ARTIFACT_NAME}_${{ matrix.qt }}"
           fi
 
           GENERATOR=""

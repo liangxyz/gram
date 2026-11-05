@@ -12,9 +12,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/platform/base_platform_info.h"
 #include "base/platform/linux/base_linux_dbus_utilities.h"
 #include "platform/platform_specific.h"
+#include "core/app_name.h"
 #include "core/application.h"
 #include "core/sandbox.h"
-#include "core/version.h"
 #include "data/data_forum_topic.h"
 #include "data/data_saved_sublist.h"
 #include "data/data_peer.h"
@@ -856,12 +856,7 @@ void Manager::Private::clearAll() {
 }
 
 void Manager::Private::clearFromItem(not_null<HistoryItem*> item) {
-	const auto i = _notifications.find(ContextId{
-		.sessionId = item->history()->session().uniqueId(),
-		.peerId = item->history()->peer->id,
-		.topicRootId = item->topicRootId(),
-		.monoforumPeerId = item->sublistPeerId(),
-	});
+	const auto i = _notifications.find(ItemContextId(item));
 	if (i != _notifications.cend()
 			&& i->second.remove(item->id)
 			&& i->second.empty()) {
@@ -879,11 +874,7 @@ void Manager::Private::clearFromTopic(not_null<Data::ForumTopic*> topic) {
 
 void Manager::Private::clearFromSublist(
 		not_null<Data::SavedSublist*> sublist) {
-	_notifications.remove(ContextId{
-		.sessionId = sublist->session().uniqueId(),
-		.peerId = sublist->owningHistory()->peer->id,
-		.monoforumPeerId = sublist->sublistPeer()->id,
-	});
+	_notifications.remove(SublistContextId(sublist));
 }
 
 void Manager::Private::clearFromHistory(not_null<History*> history) {

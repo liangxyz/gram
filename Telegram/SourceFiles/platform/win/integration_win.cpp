@@ -134,8 +134,10 @@ void WindowsIntegration::refreshCustomJumpList() {
 			PropVariantClear(&appIdPropVar);
 		}
 		auto titlePropVar = PROPVARIANT();
+		const auto title = Core::TrayTextWithAppName(
+			tr::lng_quit_from_tray(tr::now)).toStdWString();
 		hr = InitPropVariantFromString(
-			tr::lng_quit_from_tray(tr::now).toStdWString().c_str(),
+			title.c_str(),
 			&titlePropVar);
 		if (SUCCEEDED(hr)) {
 			hr = propertyStore->SetValue(PKEY_Title, titlePropVar);
@@ -189,16 +191,14 @@ bool WindowsIntegration::processEvent(
 		}
 	}
 
+	// WHY: no WM_ENDSESSION case on purpose. Quitting from this filter destroys
+	// the windows while QWindowsContext::windowsProc still uses their
+	// QWindowsWindow; Qt's session manager emits aboutToQuit after that use.
 	switch (msg) {
 	case WM_COMMAND:
 		if (HIWORD(wParam) == THBN_CLICKED && _taskbarButtons) {
 			_taskbarButtons->buttonClicked(LOWORD(wParam));
 		}
-		break;
-
-	case WM_ENDSESSION:
-		Core::Sandbox::NotifySystemShuttingDown();
-		Core::Quit();
 		break;
 
 	case WM_TIMECHANGE:

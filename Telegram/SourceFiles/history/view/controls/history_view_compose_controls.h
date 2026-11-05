@@ -25,7 +25,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 class History;
 class DocumentData;
-class Image;
 struct InlineBotQuery;
 
 namespace style {
@@ -290,6 +289,7 @@ public:
 	[[nodiscard]] uint64 editBotUse() const { return _editBotUse; }
 	[[nodiscard]] FullMsgId editingMessageId() const { return _editingId; }
 	void cancelEditMessage();
+	void confirmDiscardEdit(Fn<void()> proceed);
 	void maybeCancelEditMessage(); // Confirm if changed and cancel.
 
 	void replyToMessage(FullReplyTo id);
@@ -381,11 +381,13 @@ private:
 		not_null<PeerData*> peer,
 		std::shared_ptr<Data::GroupCall> videoStream);
 	void initWebpageProcess();
+	[[nodiscard]] bool canEditLinkPreview() const;
 	void editLinkPreview();
 	void initForwardProcess();
 	void initWriteRestriction();
 	void initVoiceRecordBar();
 	void initKeyHandler();
+	void initEnhancedShortcuts();
 	void initLikeButton();
 	void initEditStarsButton();
 	void initAiButton();
@@ -702,6 +704,8 @@ private:
 	rpl::lifetime _sessionLifetime;
 	rpl::lifetime _threadFieldVisibleLifetime;
 	rpl::lifetime _uploaderSubscriptions;
+	// Last, so the handler ends before any members it uses are destroyed.
+	rpl::lifetime _recordingStateLifetime;
 
 };
 
@@ -709,15 +713,5 @@ private:
 	not_null<PeerData*> peer);
 [[nodiscard]] rpl::producer<bool> SendDisabledBySlowmode(
 	not_null<PeerData*> peer);
-
-void ShowPhotoEditSpoilerMenu(
-	not_null<Ui::RpWidget*> parent,
-	not_null<HistoryItem*> item,
-	const std::optional<bool> &override,
-	Fn<void(bool)> callback);
-
-[[nodiscard]] Image *MediaPreviewWithOverriddenSpoiler(
-	not_null<HistoryItem*> item,
-	bool spoiler);
 
 } // namespace HistoryView

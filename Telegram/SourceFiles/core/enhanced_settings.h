@@ -91,6 +91,8 @@ enum class OptionId {
 	DirectForwardWithoutOpeningChat,
 	ForwardRetainSelection,
 	ShowRecentForwardTargets,
+	HideGramBalance,
+	ShowPeerInfo,
 	Count,
 };
 
@@ -180,8 +182,11 @@ inline constexpr auto AllowScreenshots
 	= Key<bool>{ OptionId::AllowScreenshots };
 inline constexpr auto HideStarRatings
 	= Key<bool>{ OptionId::HideStarRatings };
+inline constexpr auto HideGramBalance
+	= Key<bool>{ OptionId::HideGramBalance };
 inline constexpr auto ShowPeerId = Key<bool>{ OptionId::ShowPeerId };
 inline constexpr auto PeerIdType = Key<int>{ OptionId::PeerIdType };
+inline constexpr auto ShowPeerInfo = Key<bool>{ OptionId::ShowPeerInfo };
 inline constexpr auto LlmTranslateEndpoint
 	= Key<QString>{ OptionId::LlmTranslateEndpoint };
 inline constexpr auto LlmTranslateModel

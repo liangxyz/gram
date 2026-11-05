@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/platform/base_platform_info.h"
 #include "base/event_filter.h"
 #include "base/parse_helper.h"
+#include "base/qt/qt_possible_keys.h"
 #include "core/application.h"
 #include "core/version.h"
 #include "mainwindow.h"
@@ -52,6 +53,8 @@ const auto AutoRepeatCommands = base::flat_set<Command>{
 	Command::ChatNext,
 	Command::ChatFirst,
 	Command::ChatLast,
+	Command::EditPreviousMessage,
+	Command::EditNextMessage,
 };
 
 const auto MediaCommands = base::flat_set<Command>{
@@ -76,7 +79,6 @@ const auto CommandByName = base::flat_map<QString, Command>{
 	{ u"lock_telegram"_q                 , Command::Lock },
 	{ u"minimize_telegram"_q             , Command::Minimize },
 	{ u"quit_telegram"_q                 , Command::Quit },
-	{ u"global_search"_q                 , Command::GlobalSearch },
 	{ u"reopen_closed_window"_q          , Command::ReopenClosedWindow },
 	{ u"close_other_windows"_q           , Command::CloseOtherWindows },
 
@@ -132,6 +134,12 @@ const auto CommandByName = base::flat_map<QString, Command>{
 
 	{ u"record_voice"_q                  , Command::RecordVoice },
 	{ u"stash_message"_q                 , Command::StashMessage },
+	{ u"fast_forward"_q                  , Command::FastForward },
+	{ u"fast_copy"_q                     , Command::FastCopy },
+	{ u"edit_previous_message"_q         , Command::EditPreviousMessage },
+	{ u"edit_next_message"_q             , Command::EditNextMessage },
+	{ u"edit_link_preview"_q             , Command::EditLinkPreview },
+	{ u"choose_bot_use"_q                , Command::ChooseBotUse },
 
 	// Shortcuts that have no default values.
 	{ u"message"_q                       , Command::JustSendMessage },
@@ -145,9 +153,6 @@ const auto CommandByName = base::flat_map<QString, Command>{
 	{ u"archive_chat"_q                  , Command::ArchiveChat },
 	{ u"record_round"_q                  , Command::RecordRound },
 	{ u"show_admin_log"_q                , Command::ShowAdminLog },
-	//
-	{ u"fast_forward"_q      , Command::FastForward },
-	{ u"fast_copy"_q         , Command::FastCopy },
 };
 
 const base::flat_map<Command, QString> &CommandNames() {
@@ -185,6 +190,9 @@ public:
 	void toggleSupport(bool toggled);
 	void listen(not_null<QWidget*> widget);
 	[[nodiscard]] bool handles(const QKeySequence &sequence) const;
+	[[nodiscard]] bool matchesCommand(
+		not_null<QKeyEvent*> event,
+		Command command) const;
 
 	[[nodiscard]] const QStringList &errors() const;
 
@@ -199,6 +207,10 @@ public:
 		Command command,
 		std::optional<Command> restore);
 	void resetToDefaults();
+	void restoreDefaultFor(
+		QKeySequence was,
+		QKeySequence now,
+		Command command);
 
 private:
 	void fillDefaults();
@@ -236,34 +248,6 @@ QString CustomFilePath() {
 	return cWorkingDir() + u"tdata/shortcuts-custom.json"_q;
 }
 
-bool DefaultFileIsValid() {
-	QFile file(DefaultFilePath());
-	if (!file.open(QIODevice::ReadOnly)) {
-		return false;
-	}
-	auto error = QJsonParseError{ 0, QJsonParseError::NoError };
-	const auto document = QJsonDocument::fromJson(
-		base::parse::stripComments(file.readAll()),
-		&error);
-	file.close();
-
-	if (error.error != QJsonParseError::NoError || !document.isArray()) {
-		return false;
-	}
-	const auto shortcuts = document.array();
-	if (shortcuts.isEmpty() || !(*shortcuts.constBegin()).isObject()) {
-		return false;
-	}
-	const auto versionObject = (*shortcuts.constBegin()).toObject();
-	const auto version = versionObject.constFind(u"version"_q);
-	if (version == versionObject.constEnd()
-		|| !(*version).isString()
-		|| (*version).toString() != QString::number(AppVersion)) {
-		return false;
-	}
-	return true;
-}
-
 void WriteDefaultCustomFile() {
 	const auto path = CustomFilePath();
 	auto input = QFile(":/misc/default_shortcuts-custom.json");
@@ -292,9 +276,7 @@ void WriteDefaultCustomFile() {
 void Manager::fill() {
 	fillDefaults();
 
-	if (!DefaultFileIsValid()) {
-		writeDefaultFile();
-	}
+	writeDefaultFile();
 	if (!readCustomFile()) {
 		WriteDefaultCustomFile();
 	}
@@ -360,6 +342,25 @@ void Manager::resetToDefaults() {
 	writeCustomFile();
 }
 
+void Manager::restoreDefaultFor(
+		QKeySequence was,
+		QKeySequence now,
+		Command command) {
+	if (!was.isEmpty()) {
+		remove(was, command);
+	}
+	if (now.isEmpty()) {
+		writeCustomFile();
+		return;
+	}
+	if (_shortcuts.contains(now)) {
+		set(now, command, false);
+	} else {
+		set(now, command, true);
+	}
+	writeCustomFile();
+}
+
 std::vector<Command> Manager::lookup(not_null<QObject*> object) const {
 	auto result = std::vector<Command>();
 	auto i = _commandByObject.findFirst(object);
@@ -392,6 +393,21 @@ void Manager::listen(not_null<QWidget*> widget) {
 
 bool Manager::handles(const QKeySequence &sequence) const {
 	return _shortcuts.contains(sequence);
+}
+
+bool Manager::matchesCommand(
+		not_null<QKeyEvent*> event,
+		Command command) const {
+	for (const auto &combination : base::PossibleKeys(event)) {
+		const auto i = _shortcuts.find(QKeySequence(combination));
+		if (i == end(_shortcuts)) {
+			continue;
+		}
+		if (ranges::contains(lookup(i->second.get()), command)) {
+			return true;
+		}
+	}
+	return false;
 }
 
 void Manager::pruneListened() {
@@ -486,7 +502,6 @@ void Manager::fillDefaults() {
 	set(u"ctrl+l"_q                  , Command::Lock);
 	set(u"ctrl+m"_q                  , Command::Minimize);
 	set(u"ctrl+q"_q                  , Command::Quit);
-	set(u"ctrl+t"_q                  , Command::GlobalSearch);
 	set(u"ctrl+shift+t"_q            , Command::ReopenClosedWindow);
 	set(u"ctrl+shift+w"_q            , Command::CloseOtherWindows);
 
@@ -543,6 +558,10 @@ void Manager::fillDefaults() {
 	set(u"ctrl+r"_q                  , Command::ReadChat);
 	set(u"alt+f"_q                   , Command::FastForward);
 	set(u"alt+c"_q                   , Command::FastCopy);
+	set(u"alt+shift+up"_q            , Command::EditPreviousMessage);
+	set(u"alt+shift+down"_q          , Command::EditNextMessage);
+	set(u"ctrl+shift+k"_q            , Command::EditLinkPreview);
+	set(u"ctrl+shift+b"_q            , Command::ChooseBotUse);
 
 	set(u"ctrl+\\"_q                 , Command::ShowChatMenu);
 	set(u"ctrl+]"_q                  , Command::ShowChatPreview);
@@ -555,17 +574,12 @@ void Manager::fillDefaults() {
 }
 
 void Manager::writeDefaultFile() {
-	auto file = QFile(DefaultFilePath());
-	if (!file.open(QIODevice::WriteOnly)) {
-		return;
-	}
 	const char *defaultHeader = R"HEADER(
 // This is a list of default shortcuts for Telegram Desktop
 // Please don't modify it, its content is not used in any way
 // You can place your own shortcuts in the 'shortcuts-custom.json' file
 
 )HEADER";
-	file.write(defaultHeader);
 
 	auto shortcuts = QJsonArray();
 	auto version = QJsonObject();
@@ -601,7 +615,19 @@ void Manager::writeDefaultFile() {
 
 	auto document = QJsonDocument();
 	document.setArray(shortcuts);
-	file.write(document.toJson(QJsonDocument::Indented));
+	const auto content = QByteArray(defaultHeader)
+		+ document.toJson(QJsonDocument::Indented);
+	auto file = QFile(DefaultFilePath());
+	if (file.open(QIODevice::ReadOnly)) {
+		const auto unchanged = (file.readAll() == content);
+		file.close();
+		if (unchanged) {
+			return;
+		}
+	}
+	if (file.open(QIODevice::WriteOnly)) {
+		file.write(content);
+	}
 }
 
 void Manager::writeCustomFile() {
@@ -1031,6 +1057,17 @@ void ResetToDefaults() {
 	Data.resetToDefaults();
 }
 
+void RestoreDefaultFor(
+		QKeySequence was,
+		QKeySequence now,
+		Command command) {
+	Data.restoreDefaultFor(was, now, command);
+}
+
+bool MatchesCommand(not_null<QKeyEvent*> event, Command command) {
+	return Data.matchesCommand(event, command);
+}
+
 bool AllowWithoutModifiers(int key) {
 	const auto service = {
 		Qt::Key_Escape,
@@ -1062,6 +1099,19 @@ bool AllowWithoutModifiers(int key) {
 		Qt::Key_ScrollLock,
 	};
 	return (key >= 0x80) && !ranges::contains(service, key);
+}
+
+QString ToDisplayString(const QKeySequence &sequence) {
+	auto result = sequence.toString();
+	if (!Platform::IsMac()) {
+		return result;
+	}
+	// Qt swaps modifiers on mac: Cmd arrives as "Ctrl+", Control as "Meta+".
+	return result
+		.replace(u"Ctrl+"_q, QString(QChar(0x2318)))
+		.replace(u"Meta+"_q, QString(QChar(0x2303)))
+		.replace(u"Alt+"_q, QString(QChar(0x2325)))
+		.replace(u"Shift+"_q, QString(QChar(0x21E7)));
 }
 
 void Finish() {

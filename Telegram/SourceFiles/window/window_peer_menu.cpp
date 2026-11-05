@@ -50,6 +50,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/peers/add_participants_box.h"
 #include "boxes/peers/edit_forum_topic_box.h"
 #include "boxes/peers/edit_contact_box.h"
+#include "boxes/peers/edit_participant_box.h"
+#include "boxes/peers/edit_participants_box.h"
+#include "boxes/peers/peer_ban_box.h"
 #include "boxes/share_box.h"
 #include "boxes/peers/prepare_short_info_box.h"
 #include "calls/calls_instance.h"
@@ -84,6 +87,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_todo_lists.h"
 #include "api/api_updates.h"
 #include "mtproto/mtproto_config.h"
+#include "mtproto/mtproto_response.h"
 #include "history/history.h"
 #include "history/history_item_helpers.h" // GetErrorForSending.
 #include "history/history_widget.h"
@@ -92,6 +96,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/history_view_context_menu.h"
 #include "history/view/history_view_schedule_box.h"
 #include "iv/editor/iv_editor_session.h"
+#include "iv/iv_instance.h"
 #include "wallet/wallet_panel.h"
 #include "window/window_separate_id.h"
 #include "window/window_session_controller.h"
@@ -245,6 +250,42 @@ constexpr auto kArchivedToastDuration = crl::time(5000);
 	return QString();
 }
 
+void ShowSenderRestrictions(
+		not_null<SessionController*> controller,
+		not_null<ChannelData*> channel,
+		not_null<UserData*> user) {
+	const auto show = controller->uiShow();
+	channel->session().api().request(MTPchannels_GetParticipant(
+		channel->inputChannel(),
+		user->input()
+	)).done(crl::guard(controller, [=](
+			const MTPchannels_ChannelParticipant &result) {
+		const auto &data = result.data();
+		channel->owner().processUsers(data.vusers());
+		const auto participant = Api::ChatParticipant(data.vparticipant(), channel);
+		const auto since = participant.restrictedSince();
+		auto box = Box<EditRestrictedBox>(
+			channel,
+			user,
+			participant.isCreatorOrAdmin(),
+			participant.restrictions(),
+			participant.rank(),
+			since ? channel->owner().userLoaded(participant.by()) : nullptr,
+			since);
+		const auto weak = base::make_weak(box.data());
+		const auto close = crl::guard(box.data(), [=] { weak->closeBox(); });
+		box->setSaveCallback(SaveRestrictedCallback(
+			show,
+			channel,
+			user,
+			[=](ChatRestrictionsInfo) { close(); },
+			close));
+		controller->show(std::move(box), Ui::LayerOption::CloseOther);
+	})).fail(crl::guard(controller, [=](const MTP::Error &error) {
+		MTP::ShowErrorFallback(show, error);
+	})).send();
+}
+
 base::options::toggle ViewProfileInChatsListContextMenu({
 	.id = kOptionViewProfileInChatsListContextMenu,
 	.name = "Add \"View Profile\"",
@@ -326,6 +367,7 @@ private:
 	void addToggleMuteSubmenu(bool addSeparator);
 	void addSupportInfo();
 	void addInfo();
+	void addViewPeerInfo();
 	void addChatEnhancedSettings();
 	void addStoryArchive();
 	void addNewWindow(bool addSeparator = true);
@@ -2048,8 +2090,32 @@ void Filler::fillHistoryActions() {
 	addLeaveChat();
 }
 
+void Filler::addViewPeerInfo() {
+	if (!_peer
+		|| _topic
+		|| _sublist
+		|| !EnhancedSettings::Get(EnhancedSettings::Option::ShowPeerInfo)) {
+		return;
+	}
+	const auto peer = _peer;
+	const auto controller = _controller;
+	_addAction(tr::lng_context_view_peer_info(tr::now), [=] {
+		peer->session().api().exportPeerAsBase64(
+			peer,
+			crl::guard(controller, [](const QString &base64) {
+				Core::App().iv().showTLViewer(
+					MTP::details::kCurrentLayer,
+					base64);
+			}),
+			crl::guard(controller, [=](const MTP::Error &error) {
+				MTP::ShowErrorFallback(controller->uiShow(), error);
+			}));
+	}, &st::menuIconInfo);
+}
+
 void Filler::fillProfileActions() {
 	addTTLSubmenu(true);
+	addViewPeerInfo();
 	addSupportInfo();
 	addNewContact();
 	addShareContact();
@@ -2367,6 +2433,11 @@ void PeerMenuDeleteTopicWithConfirmation(
 	};
 	const auto controller = navigation->parentController();
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		topic->destroyed(
+		) | rpl::on_next([=] {
+			box->closeBox();
+		}, box->lifetime());
+
 		Ui::AddSkip(box->verticalLayout());
 		Ui::IconWithTitle(
 			box->verticalLayout(),
@@ -2778,7 +2849,11 @@ void PeerMenuEditTodoList(
 			result.options,
 			crl::guard(weak, [=] { weak->closeBox(); }),
 			crl::guard(weak, [=](const QString &error) {
-				weak->submitFailed(error);
+				if (error == u"MESSAGE_NOT_MODIFIED"_q) {
+					weak->closeBox();
+				} else {
+					weak->submitFailed(error);
+				}
 			}));
 	}, box->lifetime());
 	controller->show(std::move(box), Ui::LayerOption::CloseOther);
@@ -4705,8 +4780,9 @@ Fn<void()> DeleteAndLeaveHandler(
 	}();
 	if (isCreator) {
 		const auto requestId = std::make_shared<mtpRequestId>(0);
-		return [=] {
-			if (controller->showFrozenError() || (*requestId > 0)) {
+		const auto show = controller->uiShow();
+		const auto leaveAsCreator = [=](Fn<void()> leave) {
+			if (*requestId > 0) {
 				return;
 			}
 			*requestId = peer->session().api().request(
@@ -4714,17 +4790,27 @@ Fn<void()> DeleteAndLeaveHandler(
 					peer->input()
 			)).done([=](const MTPUser &result) {
 				*requestId = 0;
-				const auto user = peer->owner().processUser(result);
-				controller->show(Box(SelectFutureOwnerbox, peer, user));
+				if (result.type() == mtpc_userEmpty) {
+					leave();
+				} else {
+					const auto user = peer->owner().processUser(result);
+					show->show(Box(SelectFutureOwnerbox, peer, user, leave));
+				}
 			}).fail([=](const MTP::Error &error) {
 				*requestId = 0;
-				controller->show(Box(DeleteChatBox, peer));
+				leave();
 			}).send();
+		};
+		return [=] {
+			if (controller->showFrozenError() || (*requestId > 0)) {
+				return;
+			}
+			controller->show(Box(DeleteChatBox, peer, leaveAsCreator));
 		};
 	}
 	return [=] {
 		if (!controller->showFrozenError()) {
-			controller->show(Box(DeleteChatBox, peer));
+			controller->show(Box(DeleteChatBox, peer, nullptr));
 		}
 	};
 }
@@ -4928,20 +5014,20 @@ void AddSenderUserpicModerateAction(
 				: ChatRestrictionsInfo();
 		}();
 		controller->show(
-			Ui::MakeConfirmBox({
+			MakePeerBanBox({
 				.text = tr::lng_profile_sure_kick(
 					tr::now,
 					lt_user,
 					participant->name()),
-				.confirmed = [=](Fn<void()> close) {
-					close();
-					channel->session().api().chatParticipants().kick(
-						channel,
-						participant,
-						currentRestrictedRights);
-				},
 				.confirmText = tr::lng_context_ban_user(tr::now),
 				.confirmStyle = &st::attentionBoxButton,
+			}, [=](TimeId until, Fn<void()> close) {
+				close();
+				channel->session().api().chatParticipants().kick(
+					channel,
+					participant,
+					currentRestrictedRights,
+					until);
 			}),
 			Ui::LayerOption::CloseOther);
 	};
@@ -4966,6 +5052,18 @@ void AddSenderUserpicModerateAction(
 			HistoryItemsList{ not_null<HistoryItem*>(moderateItem) });
 	if (canBan) {
 		addAction({ .isSeparator = true });
+		if (moderateUser) {
+			addAction({
+				.text = tr::lng_context_restrict_user(tr::now),
+				.handler = [=] {
+					ShowSenderRestrictions(
+						controller,
+						not_null<ChannelData*>(moderateChannel),
+						not_null<UserData*>(moderateUser));
+				},
+				.icon = &st::menuIconPermissions,
+			});
+		}
 		addAction({
 			.text = tr::lng_context_ban_user(tr::now),
 			.handler = [=] {

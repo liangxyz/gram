@@ -562,6 +562,15 @@ struct DecodeEnhancedSettingsResult {
 
 	builder.add(nullptr, [] {
 		return Builder::SearchEntry{
+			.id = u"enhanced/show-peer-info"_q,
+			.title = tr::lng_settings_show_peer_info(tr::now),
+			.keywords = { u"peer"_q, u"info"_q, u"json"_q, u"tlv"_q },
+			.deeplink = u"tg://settings/enhanced/show-peer-info"_q,
+		};
+	});
+
+	builder.add(nullptr, [] {
+		return Builder::SearchEntry{
 			.id = u"enhanced/hide-all-chats"_q,
 			.title = tr::lng_settings_hide_all_chats(tr::now),
 			.keywords = { u"hide"_q, u"all"_q, u"chats"_q },
@@ -611,6 +620,21 @@ struct DecodeEnhancedSettingsResult {
 			.title = tr::lng_settings_hide_star_ratings(tr::now),
 			.keywords = { u"stars"_q, u"ratings"_q, u"hide"_q },
 			.deeplink = u"tg://settings/enhanced/hide-star-ratings"_q,
+		};
+	});
+
+	builder.add(nullptr, [] {
+		return Builder::SearchEntry{
+			.id = u"enhanced/hide-gram-balance"_q,
+			.title = tr::lng_settings_hide_gram_balance(tr::now),
+			.keywords = {
+				u"gram"_q,
+				u"balance"_q,
+				u"wallet"_q,
+				u"profile"_q,
+				u"hide"_q,
+			},
+			.deeplink = u"tg://settings/enhanced/hide-gram-balance"_q,
 		};
 	});
 
@@ -843,6 +867,7 @@ struct DecodeEnhancedSettingsResult {
 		addToggleOption(content, EnhancedSettings::Option::HideCounter);
 		addToggleOption(content, EnhancedSettings::Option::HideStories);
 		addToggleOption(content, EnhancedSettings::Option::HideStarRatings);
+		addToggleOption(content, EnhancedSettings::Option::HideGramBalance);
 		addToggleOption(content, EnhancedSettings::Option::ForceMobile);
 		addToggleOption(
 			content,
@@ -1051,6 +1076,8 @@ struct DecodeEnhancedSettingsResult {
 					});
 				}));
 			});
+
+		addToggleOption(content, EnhancedSettings::Option::ShowPeerInfo);
 
 		const auto showServerConfig = AddButtonWithIcon(
 			content,

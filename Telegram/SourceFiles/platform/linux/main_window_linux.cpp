@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_account.h" // Account::sessionChanges.
 #include "main/main_session.h"
 #include "mainwindow.h"
+#include "core/app_name.h"
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "core/sandbox.h"
@@ -21,6 +22,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/about_box.h"
 #include "lang/lang_keys.h"
 #include "storage/localstorage.h"
+#include "window/window_accounts_menu.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
 #include "base/platform/base_platform_info.h"
@@ -221,13 +223,15 @@ void MainWindow::createGlobalMenu() {
 		});
 
 	auto quit = file->addAction(
-		tr::lng_mac_menu_quit_telegram(tr::now, lt_telegram, u"Yurigram"_q),
+		tr::lng_mac_menu_quit_telegram(tr::now, lt_telegram, AppName.utf16()),
 		this,
 		[=] { quitFromTray(); },
 		QKeySequence::Quit);
 
 	quit->setMenuRole(QAction::QuitRole);
 	quit->setShortcutContext(Qt::WidgetShortcut);
+
+	Window::SetupAccountsMenu(file, [=] { return &controller(); });
 
 	auto edit = psMainMenu->addMenu(tr::lng_mac_menu_edit(tr::now));
 
@@ -420,7 +424,7 @@ void MainWindow::createGlobalMenu() {
 		tr::lng_mac_menu_about_telegram(
 			tr::now,
 			lt_telegram,
-			u"Yurigram"_q),
+			AppName.utf16()),
 		[=] {
 			ensureWindowShown();
 			controller().show(Box(AboutBox));
@@ -564,6 +568,10 @@ QString ScreenDisplayLabel(const QScreen *screen) {
 	}
 
 	return screen->name();
+}
+
+QRect ScreenAvailableGeometry(const QScreen *screen) {
+	return screen ? screen->availableGeometry() : QRect();
 }
 
 } // namespace Platform
