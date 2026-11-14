@@ -83,6 +83,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
 #include "window/window_peer_menu.h"
+#include "core/enhanced_settings.h"
 #include "ui/chat/chats_filter_tag.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/effects/loading_element.h"
@@ -4018,7 +4019,15 @@ void InnerWidget::fillSearchResultMenu(
 		HistoryView::Context::History);
 	if (item->allowsForward()) {
 		menu->addAction(tr::lng_context_forward_msg(tr::now), [=] {
-			Window::ShowForwardMessagesBox(controller, { 1, itemId });
+			if (EnhancedSettings::Get(
+					EnhancedSettings::Option::DirectForwardWithoutOpeningChat)) {
+				Window::ShowNewForwardMessagesBox(
+					controller,
+					{ 1, itemId },
+					false);
+			} else {
+				Window::ShowForwardMessagesBox(controller, { 1, itemId });
+			}
 		}, &st::menuIconForward);
 	}
 	if (item->canDelete()) {

@@ -191,7 +191,7 @@ Fn<void()> DeleteSublistHandler(
 [[nodiscard]] Api::SendAction prepareSendAction(
 		History *history, Api::SendOptions options);
 
-void ShowNewForwardMessagesBox(
+base::weak_qptr<Ui::BoxContent> ShowNewForwardMessagesBox(
 	not_null<Window::SessionNavigation*> navigation,
 	MessageIdsList &&items,
 	bool no_quote,

@@ -11807,7 +11807,7 @@ void HistoryWidget::forwardSelected() {
 			EnhancedSettings::Option::DirectForwardWithoutOpeningChat)) {
 		Window::ShowNewForwardMessagesBox(
 			controller(),
-			getSelectedItems(),
+			_list->getSelectedForwardItems(),
 			false,
 			callback);
 		return;

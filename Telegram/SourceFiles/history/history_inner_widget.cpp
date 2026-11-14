@@ -3735,7 +3735,12 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 						}, &st::menuIconForward);
 					} else {
 						_menu->addAction(tr::lng_context_forward_msg(tr::now), [=] {
-							oldForwardItem(itemId);
+							if (EnhancedSettings::Get(
+									EnhancedSettings::Option::DirectForwardWithoutOpeningChat)) {
+								forwardItem(itemId);
+							} else {
+								oldForwardItem(itemId);
+							}
 						}, &st::menuIconForward);
 					}
 				}
@@ -4212,7 +4217,12 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 						}, &st::menuIconForward);
 					} else {
 						_menu->addAction(tr::lng_context_forward_msg(tr::now), [=] {
-							oldForwardAsGroup(itemId);
+							if (EnhancedSettings::Get(
+									EnhancedSettings::Option::DirectForwardWithoutOpeningChat)) {
+								forwardAsGroup(itemId);
+							} else {
+								oldForwardAsGroup(itemId);
+							}
 						}, &st::menuIconForward);
 					}
 				}

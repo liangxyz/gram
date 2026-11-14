@@ -6345,7 +6345,15 @@ ClickHandlerPtr Message::fastForwardLink() const {
 	const auto itemId = data()->fullId();
 	_fastForwardLink = std::make_shared<LambdaClickHandler>([=](ClickContext context) {
 		const auto my = context.other.value<ClickHandlerContext>();
-		ShowForwardMessagesBox(my.sessionWindow.get(), { 1, itemId }, nullptr);
+		if (EnhancedSettings::Get(
+				EnhancedSettings::Option::DirectForwardWithoutOpeningChat)) {
+			Window::ShowNewForwardMessagesBox(
+				my.sessionWindow.get(),
+				{ 1, itemId },
+				false);
+		} else {
+			ShowForwardMessagesBox(my.sessionWindow.get(), { 1, itemId }, nullptr);
+		}
 	});
 	return _fastForwardLink;
 }

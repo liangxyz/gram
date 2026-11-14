@@ -44,6 +44,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/stories/media_stories_stealth.h"
 #include "window/window_session_controller.h"
 #include "window/window_peer_menu.h"
+#include "core/enhanced_settings.h"
 #include "lang/lang_numbers_animation.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
@@ -1776,6 +1777,15 @@ void ListWidget::forwardItems(MessageIdsList &&items) {
 				strong->clearSelected();
 			}
 		};
+		if (EnhancedSettings::Get(
+				EnhancedSettings::Option::DirectForwardWithoutOpeningChat)) {
+			setActionBoxWeak(Window::ShowNewForwardMessagesBox(
+				_controller,
+				std::move(items),
+				false,
+				std::move(callback)));
+			return;
+		}
 		setActionBoxWeak(Window::ShowForwardMessagesBox(
 			_controller,
 			std::move(items),

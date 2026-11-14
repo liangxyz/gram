@@ -3304,12 +3304,18 @@ Api::SendAction prepareSendAction(
 }
 
 // Source from share box
-void ShowNewForwardMessagesBox(
+base::weak_qptr<Ui::BoxContent> ShowNewForwardMessagesBox(
 		not_null<Window::SessionNavigation*> navigation,
 		MessageIdsList &&msgIds,
 		bool no_quote,
 		Fn<void()> &&successCallback) {
+	if (msgIds.empty()) {
+		return {};
+	}
 	const auto item = navigation->session().data().message(msgIds[0]);
+	if (!item) {
+		return {};
+	}
 	const auto history = item->history();
 	const auto owner = &history->owner();
 	const auto session = &history->session();
@@ -3398,8 +3404,11 @@ void ShowNewForwardMessagesBox(
 			}
 		}
 	};
-	navigation->parentController()->uiShow()->show(Box<ShareBox>(ShareBox::Descriptor{
+	auto box = Box<ShareBox>(ShareBox::Descriptor{
 						.session = session,
+						.countMessagesCallback = ShareBox::DefaultForwardCountMessages(
+							history,
+							msgIds),
 						.submitCallback = std::move(submitCallback),
 						.filterCallback = std::move(filterCallback),
 						.titleOverride = no_quote ? tr::lng_title_forward_as_copy() : tr::lng_title_multiple_forward(),
@@ -3412,7 +3421,12 @@ void ShowNewForwardMessagesBox(
 								= hasOnlySpoilerableMedia,
 						},
 						.moneyRestrictionError = WriteMoneyRestrictionError,
-					}), Ui::LayerOption::CloseOther);
+					});
+	const auto weak = base::make_weak(box.data());
+	navigation->parentController()->uiShow()->show(
+		std::move(box),
+		Ui::LayerOption::CloseOther);
+	return weak;
 }
 
 base::weak_qptr<Ui::BoxContent> ShowForwardMessagesBox(
