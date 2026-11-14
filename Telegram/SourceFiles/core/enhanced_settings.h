@@ -70,6 +70,7 @@ enum class OptionId {
 	RemoveMediaSpoiler,
 	HideDeleteForOthersCheckbox,
 	StickerHeight,
+	WidgetMaxWidth,
 	HideCounter,
 	TranslateProvider,
 	TranslateToTc,
@@ -80,7 +81,7 @@ enum class OptionId {
 	SendCommentAfterForwarding,
 	MprisCallHangup,
 	ScreenshotMode,
-	AllowScreenshots,
+	NoContentProtection,
 	HideStarRatings,
 	ShowPeerId,
 	PeerIdType,
@@ -163,6 +164,7 @@ inline constexpr auto RemoveMediaSpoiler
 inline constexpr auto HideDeleteForOthersCheckbox
 	= Key<bool>{ OptionId::HideDeleteForOthersCheckbox };
 inline constexpr auto StickerHeight = Key<int>{ OptionId::StickerHeight };
+inline constexpr auto WidgetMaxWidth = Key<int>{ OptionId::WidgetMaxWidth };
 inline constexpr auto HideCounter = Key<bool>{ OptionId::HideCounter };
 inline constexpr auto TranslateProvider
 	= Key<QString>{ OptionId::TranslateProvider };
@@ -178,8 +180,8 @@ inline constexpr auto SendCommentAfterForwarding
 inline constexpr auto MprisCallHangup
 	= Key<bool>{ OptionId::MprisCallHangup };
 inline constexpr auto ScreenshotMode = Key<bool>{ OptionId::ScreenshotMode };
-inline constexpr auto AllowScreenshots
-	= Key<bool>{ OptionId::AllowScreenshots };
+inline constexpr auto NoContentProtection
+	= Key<bool>{ OptionId::NoContentProtection };
 inline constexpr auto HideStarRatings
 	= Key<bool>{ OptionId::HideStarRatings };
 inline constexpr auto HideGramBalance

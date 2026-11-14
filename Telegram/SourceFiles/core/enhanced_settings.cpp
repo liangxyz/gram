@@ -222,6 +222,16 @@ const DescriptorList &DescriptorData() {
 			result.effects = OptionEffect::RefreshStickers;
 			return result;
 		}(),
+		[] {
+			auto result = Integer(
+				OptionId::WidgetMaxWidth,
+				"widget_max_width",
+				&tr::lng_settings_widget_max_width,
+				"enhanced/widget-max-width",
+				{ .minimum = 25, .maximum = 100 });
+			result.defaultValue = 100;
+			return result;
+		}(),
 		Bool(OptionId::HideCounter, "hide_counter",
 			&tr::lng_settings_hide_counter, "enhanced/hide-counter"),
 		Descriptor{
@@ -253,8 +263,8 @@ const DescriptorList &DescriptorData() {
 			"enhanced/mpris-call-hangup"),
 		Bool(OptionId::ScreenshotMode, "screenshot_mode",
 			&tr::lng_settings_screen_shot_mode),
-		Bool(OptionId::AllowScreenshots, "allow_screenshot",
-			&tr::lng_settings_allow_screenshots),
+		Bool(OptionId::NoContentProtection, "no_content_protection",
+			&tr::lng_settings_no_content_protection),
 		Bool(OptionId::HideStarRatings, "hide_star_ratings",
 			&tr::lng_settings_hide_star_ratings,
 			"enhanced/hide-star-ratings"),
