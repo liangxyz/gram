@@ -7,25 +7,26 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/media/history_view_media_grouped.h"
 
-#include "history/history_item_components.h"
-#include "history/history_item.h"
-#include "history/history.h"
-#include "history/view/history_view_element.h"
-#include "history/view/history_view_cursor_state.h"
-#include "history/view/history_view_message.h"
 #include "data/data_document.h"
 #include "data/data_media_types.h"
 #include "data/data_session.h"
-#include "storage/storage_shared_media.h"
+#include "history/view/history_view_cursor_state.h"
+#include "history/view/history_view_element.h"
+#include "history/view/history_view_message.h"
+#include "history/history.h"
+#include "history/history_item.h"
+#include "history/history_item_components.h"
 #include "lang/lang_keys.h"
+#include "layout/layout_selection.h"
 #include "media/streaming/media_streaming_utility.h"
-#include "ui/grouped_layout.h"
+#include "storage/storage_shared_media.h"
 #include "ui/chat/chat_style.h"
 #include "ui/chat/message_bubble.h"
 #include "ui/text/text_options.h"
+#include "ui/grouped_layout.h"
 #include "ui/painter.h"
 #include "ui/power_saving.h"
-#include "layout/layout_selection.h"
+
 #include "styles/style_chat.h"
 
 namespace HistoryView {
@@ -145,8 +146,13 @@ QSize GroupedMedia::countOptimalSize() {
 	std::vector<QSize> sizes;
 	const auto partsCount = _parts.size();
 	sizes.reserve(partsCount);
+	const auto minWidth = (_parent->media() == this
+		&& !IsHostedInstantViewMedia(_parent))
+		? std::min(_parent->minWidthForMedia(), st::historyGroupWidthMax)
+		: 0;
 	auto maxWidth = 0;
 	if (_mode == Mode::Column) {
+		maxWidth = minWidth;
 		for (const auto &part : _parts) {
 			const auto &media = part.content;
 			media->setBubbleRounding(bubbleRounding());
@@ -184,6 +190,15 @@ QSize GroupedMedia::countOptimalSize() {
 		accumulate_max(minHeight, item.geometry.y() + item.geometry.height());
 		_parts[i].initialGeometry = item.geometry;
 		_parts[i].sides = item.sides;
+	}
+
+	if (_mode == Mode::Grid) {
+		_gridLayoutWidth = maxWidth;
+		if (minWidth > maxWidth) {
+			const auto factor = minWidth / float64(_gridLayoutWidth);
+			minHeight = int(base::SafeRound(minHeight * factor));
+			maxWidth = minWidth;
+		}
 	}
 
 	if (_mode == Mode::Column
@@ -225,7 +240,7 @@ QSize GroupedMedia::countCurrentSize(int newWidth) {
 		newHeight = top;
 	} else {
 		const auto initialSpacing = st::historyGroupSkip;
-		const auto factor = newWidth / float64(maxWidth());
+		const auto factor = newWidth / float64(_gridLayoutWidth);
 		const auto scale = [&](int value) {
 			return int(base::SafeRound(value * factor));
 		};

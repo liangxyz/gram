@@ -7,155 +7,153 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_peer_menu.h"
 
-#include "core/enhanced_settings.h"
-#include "base/call_delayed.h"
-#include "menu/menu_check_item.h"
-#include "menu/menu_mark_as_read.h"
-#include "boxes/about_box.h"
-#include "boxes/share_box.h"
-#include "boxes/star_gift_box.h"
-#include "chat_helpers/compose/compose_show.h"
-#include "chat_helpers/message_field.h"
-#include "chat_helpers/share_message_phrase_factory.h"
-#include "ui/basic_click_handlers.h"
-#include "ui/controls/userpic_button.h"
-#include "ui/wrap/slide_wrap.h"
-#include "ui/wrap/vertical_layout.h"
-#include "ui/widgets/fields/input_field.h"
+#include "api/api_blocked_peers.h"
+#include "api/api_chat_filters.h"
 #include "api/api_chat_participants.h"
-#include "base/random.h"
-#include "base/openssl_help.h"
 #include "api/api_communities.h"
 #include "api/api_global_privacy.h"
-#include "lang/lang_keys.h"
-#include "lottie/lottie_icon.h"
-#include "ui/boxes/confirm_box.h"
-#include "base/random.h"
-#include "base/options.h"
-#include "base/unixtime.h"
-#include "base/unique_qptr.h"
+#include "api/api_polls.h"
+#include "api/api_sending.h"
+#include "api/api_todo_lists.h"
+#include "api/api_updates.h"
+#include "apiwrap.h"
 #include "base/qt/qt_key_modifiers.h"
-#include "boxes/delete_messages_box.h"
-#include "boxes/max_invite_box.h"
-#include "boxes/moderate_messages_box.h"
-#include "boxes/select_future_owner_box.h"
-#include "boxes/choose_filter_box.h"
-#include "boxes/create_poll_box.h"
-#include "boxes/edit_todo_list_box.h"
-#include "boxes/pin_messages_box.h"
-#include "boxes/premium_limits_box.h"
-#include "boxes/report_messages_box.h"
+#include "base/call_delayed.h"
+#include "base/openssl_help.h"
+#include "base/options.h"
+#include "base/random.h"
+#include "base/unique_qptr.h"
+#include "base/unixtime.h"
 #include "boxes/filters/edit_filter_chats_list.h"
 #include "boxes/peers/add_bot_to_chat_box.h"
 #include "boxes/peers/add_participants_box.h"
-#include "boxes/peers/edit_forum_topic_box.h"
 #include "boxes/peers/edit_contact_box.h"
+#include "boxes/peers/edit_forum_topic_box.h"
 #include "boxes/peers/edit_participant_box.h"
 #include "boxes/peers/edit_participants_box.h"
+#include "boxes/peers/edit_peer_info_box.h"
+#include "boxes/peers/manage_community_box.h"
 #include "boxes/peers/peer_ban_box.h"
-#include "boxes/share_box.h"
 #include "boxes/peers/prepare_short_info_box.h"
+#include "boxes/about_box.h"
+#include "boxes/choose_filter_box.h"
+#include "boxes/create_poll_box.h"
+#include "boxes/delete_messages_box.h"
+#include "boxes/edit_todo_list_box.h"
+#include "boxes/max_invite_box.h"
+#include "boxes/moderate_messages_box.h"
+#include "boxes/pin_messages_box.h"
+#include "boxes/premium_limits_box.h"
+#include "boxes/premium_preview_box.h"
+#include "boxes/report_messages_box.h"
+#include "boxes/select_future_owner_box.h"
+#include "boxes/share_box.h"
+#include "boxes/star_gift_box.h"
+#include "boxes/story_drafts_box.h"
 #include "calls/calls_instance.h"
-#include "inline_bots/bot_attach_web_view.h" // InlineBots::PeerType.
-#include "ui/toast/toast.h"
-#include "ui/text/format_values.h"
-#include "ui/text/text_utilities.h"
-#include "ui/widgets/chat_filters_tabs_strip.h"
-#include "ui/widgets/labels.h"
-#include "ui/widgets/checkbox.h"
-#include "ui/widgets/menu/menu_add_action_callback.h"
-#include "ui/widgets/popup_menu.h"
-#include "ui/widgets/menu/menu_add_action_callback_factory.h"
-#include "ui/layers/generic_box.h"
-#include "ui/delayed_activation.h"
-#include "ui/vertical_list.h"
-#include "ui/controls/feature_list.h"
-#include "ui/ui_utility.h"
+#include "chat_helpers/compose/compose_show.h"
+#include "chat_helpers/message_field.h"
+#include "chat_helpers/share_message_phrase_factory.h"
 #include "core/application.h"
-#include "main/main_app_config.h"
-#include "main/main_session.h"
-#include "main/main_session_settings.h"
-#include "main/session/send_as_peers.h"
-#include "menu/menu_mute.h"
-#include "menu/menu_ttl_validator.h"
-#include "apiwrap.h"
-#include "mainwidget.h"
-#include "api/api_blocked_peers.h"
-#include "api/api_chat_filters.h"
-#include "api/api_sending.h"
-#include "api/api_polls.h"
-#include "api/api_todo_lists.h"
-#include "api/api_updates.h"
-#include "mtproto/mtproto_config.h"
-#include "mtproto/mtproto_response.h"
-#include "history/history.h"
-#include "history/history_item_helpers.h" // GetErrorForSending.
-#include "history/history_widget.h"
-#include "history/history_item_components.h"
-#include "history/view/controls/history_view_forward_panel.h"
-#include "history/view/history_view_context_menu.h"
-#include "history/view/history_view_schedule_box.h"
-#include "iv/editor/iv_editor_session.h"
-#include "iv/iv_instance.h"
-#include "wallet/wallet_panel.h"
-#include "window/window_columns.h"
-#include "window/window_separate_id.h"
-#include "window/window_session_controller.h"
-#include "window/window_controller.h"
-#include "settings/sections/settings_advanced.h"
-#include "settings/sections/settings_chat_enhanced.h"
-#include "settings/sections/settings_premium.h"
-#include "settings/settings_common.h"
-#include "support/support_helper.h"
-#include "info/info_controller.h"
-#include "info/info_memento.h"
-#include "info/channel_statistics/boosts/info_boosts_widget.h"
-#include "info/channel_statistics/earn/info_channel_earn_widget.h"
-#include "info/channel_statistics/earn/earn_icons.h"
-#include "info/profile/info_profile_cover.h"
-#include "info/profile/info_profile_values.h"
-#include "info/statistics/info_statistics_widget.h"
-#include "info/stories/info_stories_widget.h"
+#include "core/enhanced_settings.h"
+#include "core/ui_integration.h"
 #include "data/components/recent_forward_targets.h"
 #include "data/components/scheduled_messages.h"
 #include "data/components/welcome_messages.h"
 #include "data/notify/data_notify_settings.h"
 #include "data/stickers/data_custom_emoji.h"
 #include "data/data_changes.h"
-#include "data/data_session.h"
-#include "data/data_file_origin.h"
-#include "data/data_folder.h"
-#include "data/data_poll.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
+#include "data/data_chat_filters.h"
 #include "data/data_community.h"
+#include "data/data_file_origin.h"
+#include "data/data_folder.h"
 #include "data/data_forum.h"
 #include "data/data_forum_topic.h"
-#include "data/data_user.h"
+#include "data/data_histories.h"
+#include "data/data_peer_values.h"
+#include "data/data_poll.h"
 #include "data/data_saved_messages.h"
 #include "data/data_saved_sublist.h"
-#include "data/data_histories.h"
-#include "data/data_chat_filters.h"
-#include "data/data_peer_values.h"
+#include "data/data_session.h"
+#include "data/data_user.h"
 #include "dialogs/dialogs_key.h"
-#include "core/application.h"
-#include "core/enhanced_settings.h"
-#include "core/ui_integration.h"
 #include "export/export_manager.h"
-#include "boxes/peers/edit_participants_box.h"
-#include "boxes/peers/edit_peer_info_box.h"
-#include "boxes/peers/manage_community_box.h"
-#include "boxes/premium_preview_box.h"
+#include "history/view/controls/history_view_forward_panel.h"
+#include "history/view/history_view_context_menu.h"
+#include "history/view/history_view_schedule_box.h"
+#include "history/history.h"
+#include "history/history_item_components.h"
+#include "history/history_item_helpers.h" // GetErrorForSending.
+#include "history/history_widget.h"
+#include "info/channel_statistics/boosts/info_boosts_widget.h"
+#include "info/channel_statistics/earn/earn_icons.h"
+#include "info/channel_statistics/earn/info_channel_earn_widget.h"
+#include "info/profile/info_profile_cover.h"
+#include "info/profile/info_profile_values.h"
+#include "info/statistics/info_statistics_widget.h"
+#include "info/stories/info_stories_widget.h"
+#include "info/info_controller.h"
+#include "info/info_memento.h"
+#include "inline_bots/bot_attach_web_view.h" // InlineBots::PeerType.
+#include "iv/editor/iv_editor_session.h"
+#include "iv/iv_instance.h"
+#include "lang/lang_keys.h"
+#include "lottie/lottie_icon.h"
+#include "main/session/send_as_peers.h"
+#include "main/main_app_config.h"
+#include "main/main_session.h"
+#include "main/main_session_settings.h"
+#include "mainwidget.h"
+#include "media/stories/media_stories_post.h"
+#include "menu/menu_check_item.h"
+#include "menu/menu_mark_as_read.h"
+#include "menu/menu_mute.h"
+#include "menu/menu_ttl_validator.h"
+#include "mtproto/mtproto_config.h"
+#include "mtproto/mtproto_response.h"
+#include "settings/sections/settings_advanced.h"
+#include "settings/sections/settings_chat_enhanced.h"
+#include "settings/sections/settings_premium.h"
+#include "settings/settings_common.h"
+#include "support/support_helper.h"
+#include "ui/boxes/confirm_box.h"
+#include "ui/controls/feature_list.h"
+#include "ui/controls/userpic_button.h"
+#include "ui/layers/generic_box.h"
+#include "ui/text/format_values.h"
+#include "ui/text/text_utilities.h"
+#include "ui/toast/toast.h"
+#include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/menu/menu_add_action_callback.h"
+#include "ui/widgets/menu/menu_add_action_callback_factory.h"
+#include "ui/widgets/chat_filters_tabs_strip.h"
+#include "ui/widgets/checkbox.h"
+#include "ui/widgets/labels.h"
+#include "ui/widgets/popup_menu.h"
+#include "ui/wrap/slide_wrap.h"
+#include "ui/wrap/vertical_layout.h"
+#include "ui/basic_click_handlers.h"
+#include "ui/delayed_activation.h"
+#include "ui/ui_utility.h"
+#include "ui/vertical_list.h"
+#include "wallet/wallet_panel.h"
+#include "window/window_columns.h"
+#include "window/window_controller.h"
+#include "window/window_separate_id.h"
+#include "window/window_session_controller.h"
+
+#include "styles/style_boxes.h"
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_credits.h"
 #include "styles/style_layers.h"
-#include "styles/style_boxes.h"
-#include "styles/style_share_box.h"
-#include "styles/style_window.h" // st::windowMinWidth
 #include "styles/style_menu_icons.h"
 #include "styles/style_premium.h"
+#include "styles/style_share_box.h"
 #include "styles/style_wallet.h"
+#include "styles/style_window.h" // st::windowMinWidth
 
 #include <QAction>
 #include <QtWidgets/QApplication>
@@ -370,6 +368,8 @@ private:
 	void addInfo();
 	void addViewPeerInfo();
 	void addChatEnhancedSettings();
+	void addPostStory();
+	void addStoryDrafts();
 	void addStoryArchive();
 	void addNewWindow(bool addSeparator = true);
 	void addUngroup();
@@ -722,17 +722,28 @@ void Filler::addInfo() {
 	}, infoPeer->isUser() ? &st::menuIconProfile : &st::menuIconInfo);
 }
 
-void Filler::addChatEnhancedSettings() {
-	if (!_thread
-		|| !_peer
-		|| !Settings::HasChatEnhancedSettings(_peer)) {
+void Filler::addPostStory() {
+	if (!_peer
+		|| _topic
+		|| _sublist
+		|| !Media::Stories::CanPostStory(_peer)) {
 		return;
 	}
 	const auto controller = _controller;
 	const auto peer = _peer;
-	_addAction(tr::lng_settings_enhanced(tr::now), [=] {
-		Settings::ShowChatEnhancedSettings(controller, peer);
-	}, &st::menuIconSettings);
+	_addAction(tr::lng_story_post_button(tr::now), [=] {
+		Media::Stories::PostStory(controller, peer);
+	}, &st::menuIconStoryPost);
+}
+
+void Filler::addStoryDrafts() {
+	if (!_peer || _topic || _sublist || !_peer->isSelf()) {
+		return;
+	}
+	const auto controller = _controller;
+	_addAction(tr::lng_story_drafts_button(tr::now), [=] {
+		ShowStoryDraftsBox(controller);
+	}, &st::menuIconStoriesSavedSection);
 }
 
 void Filler::addStoryArchive() {
@@ -2071,6 +2082,8 @@ void Filler::fillHistoryActions() {
 	addChatEnhancedSettings();
 	addViewAsTopics();
 	addManageChat();
+	addPostStory();
+	addStoryDrafts();
 	addStoryArchive();
 	addSupportInfo();
 	addBoostChat();
@@ -2089,6 +2102,19 @@ void Filler::fillHistoryActions() {
 	addClearHistory();
 	addDeleteChat();
 	addLeaveChat();
+}
+
+void Filler::addChatEnhancedSettings() {
+	if (!_thread
+		|| !_peer
+		|| !Settings::HasChatEnhancedSettings(_peer)) {
+		return;
+	}
+	const auto controller = _controller;
+	const auto peer = _peer;
+	_addAction(tr::lng_settings_enhanced(tr::now), [=] {
+		Settings::ShowChatEnhancedSettings(controller, peer);
+	}, &st::menuIconSettings);
 }
 
 void Filler::addViewPeerInfo() {
@@ -2126,6 +2152,8 @@ void Filler::fillProfileActions() {
 	addSendGift();
 	addSendMoney();
 	addViewStatistics();
+	addPostStory();
+	addStoryDrafts();
 	addStoryArchive();
 	addManageChat();
 	addSetPersonalChannel();
@@ -2966,6 +2994,8 @@ void PeerMenuBlockUserBox(
 		: nullptr;
 
 	if (allFromUser) {
+		// A long name wraps the label instead of cutting it.
+		allFromUser->setAllowTextLines();
 		box->addSkip(st::boxLittleSkip);
 	}
 

@@ -7,8 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "history/view/history_view_element.h"
 #include "history/view/history_view_bottom_info.h"
+#include "history/view/history_view_element.h"
 #include "iv/markdown/iv_markdown_article.h"
 #include "ui/effects/animations.h"
 
@@ -475,6 +475,7 @@ private:
 	bool hasVisibleText() const override;
 	[[nodiscard]] int visibleTextLength() const;
 	[[nodiscard]] int visibleMediaTextLength() const;
+	[[nodiscard]] int bottomInfoBubbleWidth() const;
 	[[nodiscard]] int bottomInfoHeight() const;
 	[[nodiscard]] bool usesMessageInfoLayout() const;
 	[[nodiscard]] bool needInfoDisplay() const;

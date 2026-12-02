@@ -7,9 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "history/view/media/history_view_media.h"
 #include "data/data_document.h"
 #include "data/data_photo.h"
+#include "history/view/media/history_view_media.h"
 
 namespace Data {
 class Media;
@@ -157,6 +157,7 @@ private:
 
 	mutable std::optional<HistoryItem*> _captionItem;
 	std::vector<Part> _parts;
+	int _gridLayoutWidth = 0;
 	Mode _mode = Mode::Grid;
 	bool _needBubble : 1 = false;
 	bool _purchasedPriceTag : 1 = false;

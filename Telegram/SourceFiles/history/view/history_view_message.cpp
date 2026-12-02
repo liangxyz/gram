@@ -9,70 +9,71 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_suggest_post.h"
 #include "api/api_transcribes.h"
-#include "base/options.h"
 #include "base/qt/qt_key_modifiers.h"
+#include "base/options.h"
 #include "base/unixtime.h"
+#include "boxes/peers/tag_info_box.h"
+#include "boxes/premium_preview_box.h"
+#include "boxes/share_box.h"
 #include "core/application.h"
 #include "core/click_handler_types.h" // ClickHandlerContext
 #include "core/ui_integration.h"
 #include "core/update_checker.h"
-#include "history/view/history_view_cursor_state.h"
-#include "history/history_item_components.h"
-#include "history/history_item_helpers.h"
 #include "history/view/media/history_view_media_generic.h"
-#include "history/view/media/history_view_web_page.h"
 #include "history/view/media/history_view_suggest_decision.h"
+#include "history/view/media/history_view_web_page.h"
 #include "history/view/reactions/history_view_reactions.h"
 #include "history/view/reactions/history_view_reactions_button.h"
-#include "history/view/history_view_reply_button.h"
+#include "history/view/history_view_cursor_state.h"
 #include "history/view/history_view_group_call_bar.h" // UserpicInRow.
 #include "history/view/history_view_reply.h"
+#include "history/view/history_view_reply_button.h"
 #include "history/view/history_view_rich_quote.h"
-#include "history/view/history_view_transcribe_button.h"
 #include "history/view/history_view_summary_header.h"
+#include "history/view/history_view_transcribe_button.h"
 #include "history/view/history_view_view_button.h" // ViewButton.
 #include "history/history.h"
+#include "history/history_item_components.h"
+#include "history/history_item_helpers.h"
 #include "iv/markdown/iv_markdown_article_text.h"
 #include "iv/markdown/iv_markdown_prepare_links.h"
 #include "iv/iv_instance.h"
 #include "iv/iv_rich_page.h"
-#include "boxes/premium_preview_box.h"
-#include "boxes/share_box.h"
-#include "boxes/peers/tag_info_box.h"
 #include "ui/chat/torn_edge.h"
 #include "ui/effects/reaction_fly_animation.h"
 #include "ui/effects/ripple_animation.h"
-#include "ui/text/text_utilities.h"
 #include "ui/text/text_custom_emoji.h"
 #include "ui/text/text_extended_data.h"
+#include "ui/text/text_utilities.h"
 #include "ui/power_saving.h"
 #include "ui/rect.h"
 //#include "ui/round_rect.h"
+#include "api/api_rich_tasks.h"
+#include "apiwrap.h"
+#include "base/qt/qt_key_modifiers.h"
 #include "data/components/factchecks.h"
 #include "data/components/sponsored_messages.h"
-#include "data/data_session.h"
-#include "data/data_user.h"
-#include "data/data_chat.h"
 #include "data/data_channel.h"
+#include "data/data_chat.h"
 #include "data/data_forum_topic.h"
 #include "data/data_message_reactions.h"
+#include "data/data_session.h"
+#include "data/data_user.h"
 #include "lang/lang_keys.h"
-#include "mainwidget.h"
+#include "main/main_account.h"
 #include "main/main_session.h"
+#include "mainwidget.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/text/text_options.h"
 #include "ui/painter.h"
 #include "ui/unread_badge.h"
+#include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
-#include "apiwrap.h"
-#include "base/qt/qt_key_modifiers.h"
-#include "main/main_account.h"
-#include "api/api_rich_tasks.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_chat_style.h"
 #include "styles/style_dialogs.h"
-#include "window/window_peer_menu.h"
 #include "styles/style_iv.h"
 #include "styles/style_polls.h"
 
@@ -96,6 +97,10 @@ constexpr auto kFullLineAppearFinalDuration = crl::time(120);
 constexpr auto kLineHeightAppearDuration = crl::time(100);
 constexpr auto kLineHeightAppearFinalDuration = crl::time(60);
 constexpr auto kMinWidthAppearDuration = crl::time(160);
+
+[[nodiscard]] int BottomInfoHorizontalPadding() {
+	return rect::m::sum::h(st::msgPadding) + 2 * st::msgDateDelta.x();
+}
 
 [[nodiscard]] DocumentId FromNameVerificationId(PeerData *from) {
 	const auto details = from ? from->botVerifyDetails() : nullptr;
@@ -1543,6 +1548,10 @@ QSize Message::performCountOptimalSize() {
 		auto mediaOnTop = (mediaDisplayed && media->isBubbleTop()) || (entry && entry->isBubbleTop());
 		maxWidth = textualWidth;
 		auto nonTextMax = 0;
+		if (const auto infoBubbleWidth = bottomInfoBubbleWidth()) {
+			accumulate_max(maxWidth, infoBubbleWidth);
+			accumulate_max(nonTextMax, infoBubbleWidth);
+		}
 		if (isCommentsRootView()) {
 			maxWidth = std::max(maxWidth, st::msgMaxWidth);
 			accumulate_max(nonTextMax, st::msgMaxWidth);
@@ -3254,6 +3263,8 @@ void Message::paintRichText(
 		std::clamp(viewportClip.bottom() + 1, 0, visibleHeight));
 	auto articleContext = Iv::Markdown::MarkdownArticlePaintContext(
 		context).translated(-rect.topLeft());
+	articleContext.suppressInteractiveControls
+		= (Message::context() == HistoryView::Context::MediaEditor);
 	if (context.messageSelection && context.messageSelection->isRichPage()) {
 		articleContext.selectionState.selection
 			= context.messageSelection->richPage.selection;
@@ -5593,9 +5604,11 @@ void Message::validateForwardedNameText(HistoryItem *item) const {
 }
 
 bool Message::updateBottomInfo() {
-	const auto wasInfo = _bottomInfo.currentSize();
-	_bottomInfo.update(BottomInfoDataFromMessage(this), width());
-	return (_bottomInfo.currentSize() != wasInfo);
+	const auto wasOptimal = _bottomInfo.optimalSize();
+	const auto wasCurrent = _bottomInfo.currentSize();
+	_bottomInfo.update(BottomInfoDataFromMessage(this));
+	return _bottomInfo.optimalSize() != wasOptimal
+		|| _bottomInfo.currentSize() != wasCurrent;
 }
 
 void Message::itemDataChanged() {
@@ -5985,6 +5998,9 @@ int Message::minWidthForMedia() const {
 		? 0
 		: infoWidth()
 			+ 2 * (st::msgDateImgDelta + st::msgDateImgPadding.x());
+	if (drawBubble()) {
+		accumulate_max(result, bottomInfoBubbleWidth());
+	}
 	const auto views = data()->Get<HistoryMessageViews>();
 	if (data()->repliesAreComments() && !views->replies.text.isEmpty()) {
 		const auto limit = HistoryMessageViews::kMaxRecentRepliers;
@@ -6293,7 +6309,9 @@ ClickHandlerPtr Message::prepareRightActionLink() const {
 		FastShareClickHandler(Fn<void(ClickContext)> handler)
 			: LambdaClickHandler(std::move(handler)) {}
 		QString tooltip() const override {
-			return tr::lng_fast_share_tooltip(tr::now);
+			return property(kFastShareProperty).value<bool>()
+				? tr::lng_fast_share_tooltip(tr::now)
+				: QString();
 		}
 	};
 
@@ -6642,6 +6660,10 @@ QRect Message::countGeometry() const {
 	}
 	accumulate_min(contentWidth, maxWidth());
 	accumulate_min(contentWidth, int(_bubbleWidthLimit));
+	const auto minInfoWidth = (drawBubble()
+		&& (!mediaDisplayed || !media->enforceBubbleWidth()))
+		? std::min(contentWidth, bottomInfoBubbleWidth())
+		: 0;
 	if (mediaWidth < contentWidth) {
 		const auto textualWidth = bubbleTextualWidth();
 		if (mediaWidth < textualWidth
@@ -6662,6 +6684,7 @@ QRect Message::countGeometry() const {
 			accumulate_min(contentWidth, shrunk);
 		}
 	}
+	accumulate_max(contentWidth, minInfoWidth);
 	if (contentWidth < availableWidth
 		&& delegate()->elementChatMode() != ElementChatMode::Wide) {
 		if (outbg) {
@@ -6754,9 +6777,7 @@ int Message::resizeContentGetHeight(int newWidth) {
 		_fromNameVersion = 0;
 		previousInBlocksChanged();
 
-		const auto size = _bottomInfo.currentSize();
-		_bottomInfo.update(BottomInfoDataFromMessage(this), newWidth);
-		if (size != _bottomInfo.currentSize()) {
+		if (updateBottomInfo()) {
 			// maxWidth may have changed, full recount required.
 			setPendingResize();
 			return resizeGetHeight(newWidth);
@@ -6794,6 +6815,16 @@ int Message::resizeContentGetHeight(int newWidth) {
 			mediaDisplayed ? media->bubbleWidthLimit() : 0,
 		});
 	accumulate_min(contentWidth, int(_bubbleWidthLimit));
+	const auto infoBubbleWidth = (bubble
+		&& (!mediaDisplayed || !media->enforceBubbleWidth()))
+		? bottomInfoBubbleWidth()
+		: 0;
+	const auto minInfoWidth = std::min(contentWidth, infoBubbleWidth);
+	if (infoBubbleWidth) {
+		// Media may reserve space based on the current bottom info width.
+		_bottomInfo.resizeGetHeight(
+			contentWidth - BottomInfoHorizontalPadding());
+	}
 	const auto textualWidth = bubbleTextualWidth();
 	if (mediaDisplayed) {
 		media->resizeGetHeight(contentWidth);
@@ -6819,6 +6850,7 @@ int Message::resizeContentGetHeight(int newWidth) {
 			}
 		}
 	}
+	accumulate_max(contentWidth, minInfoWidth);
 	const auto bottomInfoWidth = std::max(
 		contentWidth - st::msgPadding.left() - st::msgPadding.right(),
 		1);
@@ -6842,10 +6874,10 @@ int Message::resizeContentGetHeight(int newWidth) {
 	}
 
 	const auto reactionsInBubble = _reactions && embedReactionsInBubble();
-	const auto bottomInfoHeight = _bottomInfo.resizeGetHeight(
-		std::min(
-			_bottomInfo.maxWidth(),
-			bottomInfoWidth - 2 * st::msgDateDelta.x()));
+	const auto bottomInfoHeight = infoBubbleWidth
+		? _bottomInfo.height()
+		: _bottomInfo.resizeGetHeight(
+			bottomInfoWidth - 2 * st::msgDateDelta.x());
 
 	auto newHeight = minHeight();
 
@@ -7303,6 +7335,12 @@ void Message::textAppearHeightCallback() {
 		repaint();
 	}
 	textAppearValidate();
+}
+
+int Message::bottomInfoBubbleWidth() const {
+	return needInfoDisplay()
+		? _bottomInfo.maxWidth() + BottomInfoHorizontalPadding()
+		: 0;
 }
 
 int Message::bottomInfoHeight() const {

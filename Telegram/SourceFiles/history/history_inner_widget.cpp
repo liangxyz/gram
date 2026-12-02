@@ -15,12 +15,55 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/file_utilities.h"
 #include "core/msg_extra_state.h"
 #include <core/shortcuts.h>
+#include "api/api_attached_stickers.h"
+#include "api/api_common.h"
+#include "api/api_stickers_creator.h"
+#include "api/api_suggest_post.h"
+#include "api/api_toggling_media.h"
+#include "api/api_views.h"
+#include "api/api_who_reacted.h"
+#include "apiwrap.h"
+#include "base/platform/base_platform_info.h"
+#include "base/qt/qt_common_adapters.h"
+#include "base/qt/qt_key_modifiers.h"
+#include "base/call_delayed.h"
+#include "base/unixtime.h"
+#include "boxes/about_sponsored_box.h"
+#include "boxes/delete_messages_box.h"
+#include "boxes/moderate_messages_box.h"
+#include "boxes/report_messages_box.h"
+#include "boxes/send_gif_with_caption_box.h"
+#include "boxes/sticker_set_box.h"
+#include "boxes/translate_box.h"
+#include "chat_helpers/emoji_interactions.h"
+#include "chat_helpers/message_field.h"
+#include "core/application.h"
 #include "core/click_handler_types.h"
 #include "core/phone_click_handler.h"
+#include "data/components/factchecks.h"
+#include "data/components/sponsored_messages.h"
+#include "data/data_changes.h"
+#include "data/data_channel.h"
+#include "data/data_chat.h"
 #include "data/data_chat_participant_status.h"
-#include "history/history_item_helpers.h"
-#include "history/view/controls/history_view_forward_panel.h"
+#include "data/data_document.h"
+#include "data/data_file_click_handler.h"
+#include "data/data_forum_topic.h"
+#include "data/data_histories.h"
+#include "data/data_message_reaction_id.h"
+#include "data/data_messages.h"
+#include "data/data_peer_values.h"
+#include "data/data_photo.h"
+#include "data/data_photo_media.h"
+#include "data/data_poll.h"
+#include "data/data_saved_music.h"
+#include "data/data_saved_sublist.h"
+#include "data/data_session.h"
+#include "data/data_user.h"
+#include "dialogs/ui/dialogs_video_userpic.h"
+#include "facades.h"
 #include "history/view/controls/history_view_draft_options.h"
+#include "history/view/controls/history_view_forward_panel.h"
 #include "history/view/controls/history_view_suggest_options.h"
 #include "history/view/media/history_view_gram_transfer.h"
 #include "history/view/media/history_view_save_document_action.h"
@@ -30,120 +73,79 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/reactions/history_view_reactions_button.h"
 #include "history/view/reactions/history_view_reactions_selector.h"
 #include "history/view/history_view_about_view.h"
-#include "history/view/history_view_drag.h"
-#include "history/view/history_view_message.h"
-#include "history/view/history_view_service_message.h"
-#include "history/view/history_view_cursor_state.h"
-#include "history/view/history_view_reply_button.h"
+#include "history/view/history_view_add_poll_option.h"
 #include "history/view/history_view_context_menu.h"
 #include "history/view/history_view_copy_selection.h"
-#include "history/view/history_view_reaction_preview.h"
-#include "history/view/history_view_quick_action.h"
-#include "history/view/history_view_add_poll_option.h"
+#include "history/view/history_view_cursor_state.h"
+#include "history/view/history_view_drag.h"
 #include "history/view/history_view_element_overlay.h"
 #include "history/view/history_view_emoji_interactions.h"
+#include "history/view/history_view_message.h"
+#include "history/view/history_view_quick_action.h"
+#include "history/view/history_view_reaction_preview.h"
+#include "history/view/history_view_read_metrics_tracker.h"
+#include "history/view/history_view_reply_button.h"
+#include "history/view/history_view_selection_modifier.h"
+#include "history/view/history_view_service_message.h"
 #include "history/view/history_view_top_peers_selector.h"
 #include "history/view/history_view_touch_speed.h"
+#include "history/view/history_view_translate_tracker.h"
+#include "history/view/history_view_webpage_preview_tracker.h"
 #include "history/history_inner_widget_accessibility.h"
 #include "history/history_item_components.h"
+#include "history/history_item_helpers.h"
 #include "history/history_item_text.h"
+#include "history/history_widget.h"
+#include "info/statistics/info_statistics_widget.h"
+#include "info/info_memento.h"
+#include "iv/editor/iv_editor_session.h"
+#include "iv/iv_rich_message_html_export.h"
+#include "lang/lang_keys.h"
+#include "main/session/send_as_peers.h"
+#include "main/main_app_config.h"
+#include "main/main_session.h"
+#include "main/main_session_settings.h"
+#include "mainwidget.h"
+#include "media/player/media_player_instance.h"
+#include "menu/menu_item_download_files.h"
+#include "menu/menu_item_rate_transcribe.h"
+#include "menu/menu_item_rate_transcribe_session.h"
+#include "menu/menu_sponsored.h"
+#include "menu/menu_timecode_action.h"
 #include "payments/payments_reaction_process.h"
-#include "ui/toast/toast.h"
 #include "tgw/tgw_log_box.h"
 #include "tgw/tgw_scroll.h"
 #include "tgw/tgw_selection.h"
 #include "tgw/tgw_touch.h"
-#include "ui/widgets/menu/menu_add_action_callback_factory.h"
-#include "ui/widgets/menu/menu_multiline_action.h"
-#include "ui/widgets/popup_menu.h"
-#include "ui/widgets/elastic_scroll.h"
-#include "ui/delayed_activation.h"
-#include "ui/power_saving.h"
-#include "ui/effects/path_shift_gradient.h"
+#include "ui/accessible/ui_accessible_item.h"
+#include "ui/boxes/edit_factcheck_box.h"
+#include "ui/boxes/report_box_graphics.h"
+#include "ui/controls/delete_message_context_action.h"
+#include "ui/controls/swipe_handler.h"
+#include "ui/controls/who_reacted_context_action.h"
 #include "ui/effects/message_sending_animation_controller.h"
+#include "ui/effects/path_shift_gradient.h"
 #include "ui/effects/reaction_fly_animation.h"
 #include "ui/text/text_entity.h"
 #include "ui/text/text_isolated_emoji.h"
 #include "ui/text/text_utilities.h"
-#include "ui/boxes/edit_factcheck_box.h"
-#include "ui/boxes/report_box_graphics.h"
-#include "ui/controls/delete_message_context_action.h"
-#include "ui/controls/who_reacted_context_action.h"
-#include "ui/controls/swipe_handler.h"
+#include "ui/toast/toast.h"
+#include "ui/widgets/menu/menu_add_action_callback_factory.h"
+#include "ui/widgets/menu/menu_multiline_action.h"
+#include "ui/widgets/elastic_scroll.h"
+#include "ui/widgets/popup_menu.h"
+#include "ui/delayed_activation.h"
 #include "ui/inactive_press.h"
 #include "ui/painter.h"
+#include "ui/power_saving.h"
 #include "ui/rect.h"
 #include "ui/screen_reader_mode.h"
 #include "ui/ui_utility.h"
-#include "window/window_session_controller.h"
+#include "window/notifications_manager.h"
 #include "window/window_controller.h"
 #include "window/window_peer_menu.h"
-#include "window/notifications_manager.h"
-#include "info/info_memento.h"
-#include "info/statistics/info_statistics_widget.h"
-#include "boxes/about_sponsored_box.h"
-#include "boxes/delete_messages_box.h"
-#include "boxes/moderate_messages_box.h"
-#include "boxes/report_messages_box.h"
-#include "boxes/send_gif_with_caption_box.h"
-#include "boxes/sticker_set_box.h"
-#include "boxes/translate_box.h"
-#include "chat_helpers/message_field.h"
-#include "chat_helpers/emoji_interactions.h"
-#include "history/history_widget.h"
-#include "history/view/history_view_translate_tracker.h"
-#include "history/view/history_view_webpage_preview_tracker.h"
-#include "history/view/history_view_read_metrics_tracker.h"
-#include "base/platform/base_platform_info.h"
-#include "base/qt/qt_common_adapters.h"
-#include "base/qt/qt_key_modifiers.h"
-#include "base/unixtime.h"
-#include "base/call_delayed.h"
-#include "main/main_app_config.h"
-#include "main/main_session.h"
-#include "main/main_session_settings.h"
-#include "main/session/send_as_peers.h"
-#include "mainwidget.h"
-#include "iv/editor/iv_editor_session.h"
-#include "iv/iv_rich_message_html_export.h"
-#include "menu/menu_item_download_files.h"
-#include "menu/menu_item_rate_transcribe.h"
-#include "menu/menu_item_rate_transcribe_session.h"
-#include "menu/menu_timecode_action.h"
-#include "menu/menu_sponsored.h"
-#include "core/application.h"
-#include "facades.h"
-#include "apiwrap.h"
-#include "api/api_attached_stickers.h"
-#include "api/api_common.h"
-#include "api/api_suggest_post.h"
-#include "api/api_stickers_creator.h"
-#include "api/api_toggling_media.h"
-#include "media/player/media_player_instance.h"
-#include "api/api_who_reacted.h"
-#include "api/api_views.h"
-#include "ui/accessible/ui_accessible_item.h"
-#include "lang/lang_keys.h"
-#include "data/components/factchecks.h"
-#include "data/components/sponsored_messages.h"
-#include "data/data_saved_music.h"
-#include "data/data_saved_sublist.h"
-#include "data/data_session.h"
-#include "data/data_document.h"
-#include "data/data_photo.h"
-#include "data/data_channel.h"
-#include "data/data_forum_topic.h"
-#include "data/data_photo_media.h"
-#include "data/data_peer_values.h"
-#include "data/data_chat.h"
-#include "data/data_user.h"
-#include "data/data_message_reaction_id.h"
-#include "data/data_messages.h"
-#include "data/data_poll.h"
-#include "data/data_file_click_handler.h"
-#include "data/data_histories.h"
-#include "data/data_changes.h"
-#include "dialogs/ui/dialogs_video_userpic.h"
+#include "window/window_session_controller.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_dialogs.h"
 #include "styles/style_menu_icons.h"
@@ -622,7 +624,11 @@ void HistoryInner::reactionChosen(const ChosenReaction &reaction) {
 		}
 		return;
 	}
-	item->toggleReaction(reaction.id, HistoryReactionSource::Selector);
+	item->toggleReaction(
+		reaction.id,
+		reaction.big
+			? HistoryReactionSource::Big
+			: HistoryReactionSource::Selector);
 	if (!ranges::contains(item->chosenReactions(), reaction.id)) {
 		return;
 	} else if (const auto view = viewByItem(item)) {
@@ -1586,12 +1592,18 @@ void HistoryInner::paintEvent(QPaintEvent *e) {
 		const auto yShown = [&](int y) {
 			return (_visibleAreaBottom >= y && _visibleAreaTop <= y);
 		};
+		const auto unreadShown = [&] {
+			return _history->peer->isBroadcast()
+				? yShown(top + height * 4 / 5)
+				: (_visibleAreaBottom > top
+					&& _visibleAreaTop < top + height);
+		};
 		const auto markShown = isSponsored
 			? view->markSponsoredViewed(_visibleAreaBottom - top)
 			: withReaction
 			? yShown(top + context.reactionInfo->position.y())
 			: isUnread
-			? yShown(top + height)
+			? unreadShown()
 			: yShown(top + height / 2);
 		if (markShown) {
 			if (isSponsored) {
@@ -2473,7 +2485,7 @@ void HistoryInner::mouseActionStart(
 							mouseActionView->selectionFromStates(
 								_mouseTextAnchor,
 								dragState,
-								_mouseSelectType));
+								HistoryView::MouseTextSelectType(_mouseSelectType)));
 						_mouseAction = MouseAction::Selecting;
 					} else if (!hasSelectRestriction()) {
 						_mouseAction = MouseAction::PrepareSelect;
@@ -2633,6 +2645,11 @@ std::unique_ptr<QMimeData> HistoryInner::prepareDrag() {
 }
 
 void HistoryInner::performDrag() {
+	// Fades started below must tick inside the drag's nested event loop.
+	Ui::Animations::Manager::SetScheduleWithInvokeQueued(true);
+	const auto guard = gsl::finally([] {
+		Ui::Animations::Manager::SetScheduleWithInvokeQueued(false);
+	});
 	if (auto mimeData = prepareDrag()) {
 		// This call enters event loop and can destroy any QObject.
 		_reactionsManager->updateButton({});
@@ -2696,6 +2713,7 @@ void HistoryInner::itemRemoved(not_null<const HistoryItem*> item) {
 }
 
 void HistoryInner::viewRemoved(not_null<const Element*> view) {
+	invalidateAccessibleElements();
 	if (_overlayHost) {
 		_overlayHost->viewGone(view);
 	}
@@ -4014,13 +4032,12 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 							_menu->addAction(document->isStickerSetInstalled() ? tr::lng_context_pack_info(tr::now) : tr::lng_context_pack_add(tr::now), [=] {
 								showStickerPackInfo(document);
 							}, &st::menuIconStickers);
-						} else if (!sending) {
+						}
+						if (!sending) {
 							Api::AddAddToOwnedSetAction(
 								Ui::Menu::CreateAddActionCallback(_menu),
 								_controller->uiShow(),
 								document);
-						}
-						if (!sending) {
 							const auto isFaved = session->data().stickers().isFaved(document);
 							_menu->addAction(isFaved ? tr::lng_faved_stickers_remove(tr::now) : tr::lng_faved_stickers_add(tr::now), [=] {
 								Api::ToggleFavedSticker(controller->uiShow(), document, itemId);
@@ -4960,12 +4977,12 @@ void HistoryInner::keyPressEvent(QKeyEvent *e) {
 	} else if (HistoryView::IsCopyWithImageTextShortcut(e, &session())
 		&& canCopySelected()) {
 		copySelectedText(true);
-#ifdef Q_OS_MAC
+#ifdef Q_OS_MACOS
 	} else if (e->key() == Qt::Key_E
 		&& e->modifiers().testFlag(Qt::ControlModifier)
 		&& !showCopyRestrictionForSelected()) {
 		TextUtilities::SetClipboardText(getSelectedText(), QClipboard::FindBuffer);
-#endif // Q_OS_MAC
+#endif // Q_OS_MACOS
 	} else if (e == QKeySequence::Delete || e->key() == Qt::Key_Backspace) {
 		auto selectedState = getSelectionState();
 		if (selectedState.count > 0
@@ -5045,6 +5062,7 @@ void HistoryInner::checkActivation() {
 }
 
 void HistoryInner::recountHistoryGeometry(bool initial) {
+	invalidateAccessibleElements();
 	_contentWidth = _scroll->width();
 
 	if (_history->hasPendingResizedItems()
@@ -6279,7 +6297,7 @@ void HistoryInner::mouseActionUpdate() {
 					view->selectionFromStates(
 						_mouseTextAnchor,
 						dragState,
-						_mouseSelectType));
+						HistoryView::MouseTextSelectType(_mouseSelectType)));
 				updateDragSelection(nullptr, nullptr, false);
 			} else {
 				auto selectingDown = (itemTop(_mouseActionItem) < itemTop(item)) || (_mouseActionItem == item && _dragStartPosition.y() < m.y());
@@ -7213,8 +7231,15 @@ void HistoryInner::setupShortcuts() {
 
 // Accessibility.
 
-std::vector<HistoryView::Element*> HistoryInner::accessibleElements() const {
-	std::vector<Element*> result;
+auto HistoryInner::accessibleElements() const
+-> const std::vector<HistoryView::Element*> & {
+	// Accessibility asks about each row separately, several times per row,
+	// and every answer needs this list, so building it on each call made
+	// reading a long history quadratic. Keep it until the rows change.
+	if (_accessibleElements) {
+		return *_accessibleElements;
+	}
+	auto &result = _accessibleElements.emplace();
 	const auto gather = [&](not_null<History*> history) {
 		for (const auto &block : history->blocks) {
 			for (const auto &message : block->messages) {
@@ -7231,6 +7256,11 @@ std::vector<HistoryView::Element*> HistoryInner::accessibleElements() const {
 	return result;
 }
 
+void HistoryInner::invalidateAccessibleElements() {
+	_accessibleElements = std::nullopt;
+	_accessibilityUnreadBar = nullptr;
+}
+
 int HistoryInner::accessibilityUnreadBarIndex() const {
 	auto *barElement = _history->unreadBar();
 	if (!barElement && _migrated) {
@@ -7239,13 +7269,18 @@ int HistoryInner::accessibilityUnreadBarIndex() const {
 	if (!barElement) {
 		return -1;
 	}
-	const auto elements = accessibleElements();
-	for (auto i = 0, count = int(elements.size()); i < count; ++i) {
-		if (elements[i] == barElement) {
-			return i;
+	const auto &elements = accessibleElements();
+	if (_accessibilityUnreadBar != barElement) {
+		_accessibilityUnreadBar = barElement;
+		_accessibilityUnreadBarIndex = -1;
+		for (auto i = 0, count = int(elements.size()); i < count; ++i) {
+			if (elements[i] == barElement) {
+				_accessibilityUnreadBarIndex = i;
+				break;
+			}
 		}
 	}
-	return -1;
+	return _accessibilityUnreadBarIndex;
 }
 
 int HistoryInner::accessibilityChildCount() const {
@@ -7264,7 +7299,7 @@ QString HistoryInner::accessibilityChildName(int index) const {
 			? HistoryView::UnreadBarAccessibilityName(barElement)
 			: tr::lng_unread_bar_some(tr::now);
 	}
-	const auto elements = accessibleElements();
+	const auto &elements = accessibleElements();
 	const auto elementIndex = (barIndex >= 0 && index > barIndex)
 		? (index - 1)
 		: index;
@@ -7294,7 +7329,7 @@ QAccessible::State HistoryInner::accessibilityChildState(int index) const {
 	const auto barIndex = accessibilityUnreadBarIndex();
 	if (barIndex < 0 || index != barIndex) {
 		state.selectable = true;
-		const auto elements = accessibleElements();
+		const auto &elements = accessibleElements();
 		const auto elementIndex = (barIndex >= 0 && index > barIndex)
 			? (index - 1)
 			: index;
@@ -7347,7 +7382,7 @@ QRect HistoryInner::accessibilityChildRect(int index) const {
 		return QRect();
 	}
 
-	const auto elements = accessibleElements();
+	const auto &elements = accessibleElements();
 	const auto elementIndex = (barIndex >= 0 && index > barIndex)
 		? (index - 1)
 		: index;
@@ -7404,7 +7439,7 @@ QString HistoryInner::accessibilityChildSubItemValue(
 	if (column < 0 || column >= int(active.size())) {
 		return {};
 	}
-	const auto elements = accessibleElements();
+	const auto &elements = accessibleElements();
 	const auto elementIndex = (barIndex >= 0 && row > barIndex)
 		? (row - 1)
 		: row;
@@ -7425,7 +7460,7 @@ auto HistoryInner::computeActiveColumns(int row) const
 		_activeColumnsView = nullptr;
 		return _activeColumns;
 	}
-	const auto elements = accessibleElements();
+	const auto &elements = accessibleElements();
 	const auto elementIndex = (barIndex >= 0 && row > barIndex)
 		? (row - 1)
 		: row;
@@ -7555,7 +7590,7 @@ quintptr HistoryInner::accessibilityChildIdentity(int index) const {
 	if (barIndex >= 0 && index == barIndex) {
 		return 0;
 	}
-	const auto elements = accessibleElements();
+	const auto &elements = accessibleElements();
 	const auto elementIndex = (barIndex >= 0 && index > barIndex)
 		? (index - 1)
 		: index;
@@ -7581,7 +7616,7 @@ int HistoryInner::accessibilityChildIndexByIdentity(
 	if (!identity) {
 		return -1;
 	}
-	const auto elements = accessibleElements();
+	const auto &elements = accessibleElements();
 	const auto barIndex = accessibilityUnreadBarIndex();
 	for (auto i = 0, n = int(elements.size()); i != n; ++i) {
 		const auto j = _accessibilityIdentities.find(

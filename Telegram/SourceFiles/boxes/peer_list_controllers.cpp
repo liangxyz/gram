@@ -9,11 +9,37 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_chat_participants.h"
 #include "api/api_premium.h" // MessageMoneyRestriction.
+#include "apiwrap.h"
 #include "base/random.h"
+#include "base/unixtime.h"
 #include "boxes/filters/edit_filter_chats_list.h"
-#include "settings/settings_common.h"
+#include "data/data_changes.h"
+#include "data/data_channel.h"
+#include "data/data_chat.h"
+#include "data/data_community.h"
+#include "data/data_folder.h"
+#include "data/data_forum.h"
+#include "data/data_forum_topic.h"
+#include "data/data_histories.h"
+#include "data/data_peer_values.h"
+#include "data/data_saved_messages.h"
+#include "data/data_saved_sublist.h"
+#include "data/data_session.h"
+#include "data/data_stories.h"
+#include "data/data_user.h"
+#include "dialogs/ui/dialogs_layout.h"
+#include "dialogs/dialogs_main_list.h"
+#include "history/history.h"
+#include "history/history_item.h"
+#include "lang/lang_keys.h"
+#include "main/main_session.h"
+#include "mainwidget.h"
+#include "mainwindow.h"
+#include "payments/ui/payments_reaction_box.h"
 #include "settings/sections/settings_premium.h"
+#include "settings/settings_common.h"
 #include "ui/boxes/confirm_box.h"
+#include "ui/effects/outline_segments.h"
 #include "ui/effects/round_checkbox.h"
 #include "ui/text/text_utilities.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
@@ -21,40 +47,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/popup_menu.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/wrap/padding_wrap.h"
+#include "ui/wrap/slide_wrap.h"
 #include "ui/painter.h"
 #include "ui/ui_utility.h"
-#include "main/main_session.h"
-#include "data/data_peer_values.h"
-#include "data/data_saved_messages.h"
-#include "data/data_saved_sublist.h"
-#include "data/data_session.h"
-#include "data/data_stories.h"
-#include "data/data_channel.h"
-#include "data/data_chat.h"
-#include "data/data_community.h"
-#include "data/data_user.h"
-#include "data/data_forum.h"
-#include "data/data_forum_topic.h"
-#include "data/data_folder.h"
-#include "data/data_histories.h"
-#include "data/data_changes.h"
-#include "dialogs/ui/dialogs_layout.h"
-#include "apiwrap.h"
-#include "mainwidget.h"
-#include "mainwindow.h"
-#include "lang/lang_keys.h"
-#include "history/history.h"
-#include "history/history_item.h"
-#include "dialogs/dialogs_main_list.h"
-#include "payments/ui/payments_reaction_box.h"
-#include "ui/effects/outline_segments.h"
-#include "ui/wrap/slide_wrap.h"
 #include "window/window_separate_id.h"
-#include "window/window_session_controller.h" // showAddContact()
-#include "base/unixtime.h"
+#include "window/window_session_controller.h" // showPeerHistory()
+
 #include "styles/style_boxes.h"
-#include "styles/style_dialogs.h"
 #include "styles/style_chat_helpers.h"
+#include "styles/style_dialogs.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_premium.h"
 
@@ -116,77 +117,6 @@ Data::CommunityInfo *JoinedCommunityChats(not_null<PeerData*> peer) {
 		? channel->communityInfo()
 		: nullptr;
 	return (info && !info->histories().empty()) ? info : nullptr;
-}
-
-object_ptr<Ui::BoxContent> PrepareContactsBox(
-		not_null<Window::SessionController*> window) {
-	using Mode = ContactsBoxController::SortMode;
-	class Controller final : public ContactsBoxController {
-	public:
-		using ContactsBoxController::ContactsBoxController;
-
-		[[nodiscard]] rpl::producer<not_null<PeerData*>> wheelClicks() const {
-			return _wheelClicks.events();
-		}
-
-	protected:
-		std::unique_ptr<PeerListRow> createRow(
-				not_null<UserData*> user) override {
-			return !user->isSelf()
-				? ContactsBoxController::createRow(user)
-				: nullptr;
-		}
-
-		void rowMiddleClicked(
-				not_null<PeerListRow*> row) override {
-			_wheelClicks.fire(row->peer());
-		}
-
-	private:
-		rpl::event_stream<not_null<PeerData*>> _wheelClicks;
-
-	};
-	auto controller = std::make_unique<Controller>(
-		&window->session());
-	controller->setStyleOverrides(&st::contactsWithStories);
-	controller->setStoriesShown(true);
-	controller->setSectionHeadersShown(true);
-	const auto raw = controller.get();
-	auto init = [=](not_null<PeerListBox*> box) {
-		struct State {
-			QPointer<::Ui::IconButton> toggleSort;
-			rpl::variable<Mode> mode = Mode::Online;
-			::Ui::Animations::Simple scrollAnimation;
-		};
-
-		const auto state = box->lifetime().make_state<State>();
-		box->addButton(tr::lng_close(), [=] { box->closeBox(); });
-		box->addLeftButton(
-			tr::lng_profile_add_contact(),
-			[=] { window->showAddContact(); });
-		state->toggleSort = box->addTopButton(st::contactsSortButton, [=] {
-			const auto online = (state->mode.current() == Mode::Online);
-			const auto mode = online ? Mode::Alphabet : Mode::Online;
-			state->mode = mode;
-			raw->setSortMode(mode);
-			state->toggleSort->setIconOverride(
-				online ? &st::contactsSortOnlineIcon : nullptr,
-				online ? &st::contactsSortOnlineIconOver : nullptr);
-		});
-		raw->setSortMode(Mode::Online);
-
-		raw->wheelClicks() | rpl::on_next([=](not_null<PeerData*> p) {
-			window->showInNewWindow(p);
-		}, box->lifetime());
-
-		raw->setShowFinishedCallback([=] {
-			window->checkHighlightControl(
-				u"contacts/sort"_q,
-				state->toggleSort,
-				{ .rippleShape = true });
-		});
-	};
-	return Box<PeerListBox>(std::move(controller), std::move(init));
 }
 
 QBrush PeerListStoriesGradient(const style::PeerList &st) {
@@ -269,95 +199,6 @@ void PeerListRowWithLink::rightActionPaint(
 	p.setPen(actionSelected ? st::defaultLinkButton.overColor : st::defaultLinkButton.color);
 	p.drawTextLeft(x, y, outerWidth, _action, _actionWidth);
 }
-
-class MutualContactRow final : public PeerListRow
-{
-public:
-	MutualContactRow(not_null<UserData*> user, bool shown)
-	: PeerListRow(user)
-	, _shown(shown) {
-	}
-
-	void setShown(bool shown) {
-		_shown = shown;
-		if (!shown) {
-			_ripple.reset();
-		}
-	}
-
-	QSize rightActionSize() const override
-	{
-		return _shown
-			? QSize(st::contactsMutualIcon.width(), st::contactsMutualIcon.height())
-			: QSize();
-	}
-
-	QMargins rightActionMargins() const override
-	{
-		return QMargins(
-			st::contactsCheckPosition.x(),
-			(st::peerListBoxItem.height - st::contactsMutualIcon.height()) / 2,
-			st::defaultPeerListItem.photoPosition.x() + st::contactsCheckPosition.x(),
-			0);
-	}
-
-	void rightActionAddRipple(
-			   QPoint point,
-			   Fn<void()> updateCallback) {
-		if (!_shown) {
-			return;
-		}
-	   if (!_ripple) {
-			   const auto iconSize = rightActionSize();
-			   // Make ripple area slightly larger than the icon for better visual feedback
-			   const auto rippleSize = QSize(
-				   iconSize.width() + 16,
-				   iconSize.height() + 16);
-			   auto mask = Ui::RippleAnimation::EllipseMask(rippleSize);
-			   _ripple = std::make_unique<Ui::RippleAnimation>(
-				   st::defaultRippleAnimation,
-				   std::move(mask),
-				   std::move(updateCallback));
-	   }
-	   // Adjust point to center the ripple on the icon
-	   const auto adjustedPoint = point - QPoint(8, 8);
-	   _ripple->add(adjustedPoint);
-	}
-
-	void rightActionStopLastRipple() {
-	   if (_ripple) {
-			   _ripple->lastStop();
-	   }
-	}
-
-	void rightActionPaint(
-		Painter &p,
-		int x,
-		int y,
-		int outerWidth,
-		bool selected,
-		bool actionSelected) override
-	{
-		if (!_shown) {
-			return;
-		}
-		if (_ripple) {
-		   // Offset ripple painting to center it on the icon
-		   _ripple->paint(p, x - 8, y - 8, outerWidth);
-		   if (_ripple->empty()) {
-				   _ripple.reset();
-		   }
-		}
-		const auto &icon = actionSelected
-							   ? st::contactsMutualIconOver
-							   : st::contactsMutualIcon;
-		icon.paint(p, style::rtlpoint(QPoint(x, y), outerWidth), outerWidth);
-	}
-
-private:
-	bool _shown = true;
-	   std::unique_ptr<Ui::RippleAnimation> _ripple;
-};
 
 PeerListGlobalSearchController::PeerListGlobalSearchController(
 	not_null<Main::Session*> session)
@@ -789,6 +630,75 @@ void PeerListStories::applyForRow(
 	}
 }
 
+ContactsBoxController::MutualContactRow::MutualContactRow(
+	not_null<UserData*> user,
+	not_null<const ContactsBoxController*> controller)
+: PeerListRow(user)
+, _controller(controller) {
+}
+
+ContactsBoxController::MutualContactRow::~MutualContactRow() = default;
+
+QSize ContactsBoxController::MutualContactRow::rightActionSize() const {
+	return (_controller->_sortMode == SortMode::Online)
+		&& (peer()->asUser()->flags() & UserDataFlag::MutualContact)
+		? st::contactsMutualIcon.size()
+		: QSize();
+}
+
+QMargins ContactsBoxController::MutualContactRow::rightActionMargins() const {
+	const auto rowHeight = _controller->computeListSt().item.height;
+	const auto margin = st::contactsCheckPosition.x();
+	return QMargins(
+		margin,
+		(rowHeight - st::contactsMutualIcon.height()) / 2,
+		st::defaultPeerListItem.photoPosition.x() + margin,
+		0);
+}
+
+void ContactsBoxController::MutualContactRow::rightActionAddRipple(
+		QPoint point,
+		Fn<void()> updateCallback) {
+	if (!_ripple) {
+		const auto iconSize = rightActionSize();
+		// Make ripple area slightly larger than the icon for better visual feedback
+		const auto rippleSize = iconSize + QSize(16, 16);
+		auto mask = Ui::RippleAnimation::EllipseMask(rippleSize);
+		_ripple = std::make_unique<Ui::RippleAnimation>(
+			st::defaultRippleAnimation,
+			std::move(mask),
+			std::move(updateCallback));
+	}
+	// Adjust point to center the ripple on the icon
+	_ripple->add(point - QPoint(8, 8));
+}
+
+void ContactsBoxController::MutualContactRow::rightActionStopLastRipple() {
+	if (_ripple) {
+		_ripple->lastStop();
+	}
+}
+
+void ContactsBoxController::MutualContactRow::rightActionPaint(
+		Painter &p,
+		int x,
+		int y,
+		int outerWidth,
+		bool,
+		bool actionSelected) {
+	if (_ripple) {
+		// Offset ripple painting to center it on the icon
+		_ripple->paint(p, x - 8, y - 8, outerWidth);
+		if (_ripple->empty()) {
+			_ripple.reset();
+		}
+	}
+	const auto &icon = actionSelected
+		? st::contactsMutualIconOver
+		: st::contactsMutualIcon;
+	icon.paint(p, style::rtlpoint(QPoint(x, y), outerWidth), outerWidth);
+}
+
 ContactsBoxController::ContactsBoxController(
 	not_null<Main::Session*> session)
 : ContactsBoxController(
@@ -885,8 +795,8 @@ void ContactsBoxController::setSortMode(SortMode mode) {
 		return;
 	}
 	_sortMode = mode;
-	setMutualContactStyleShown(_sortMode != SortMode::Alphabet);
 	sort();
+	delegate()->peerListRefreshRows();
 	if (_sortMode == SortMode::Online) {
 		session().changes().peerUpdates(
 			Data::PeerUpdate::Flag::OnlineStatus
@@ -900,17 +810,6 @@ void ContactsBoxController::setSortMode(SortMode mode) {
 		_sortByOnlineTimer.cancel();
 		_sortByOnlineLifetime.destroy();
 	}
-}
-
-void ContactsBoxController::setMutualContactStyleShown(bool shown) {
-	const auto count = delegate()->peerListFullRowsCount();
-	for (auto i = 0; i != count; ++i) {
-		if (const auto mutual = dynamic_cast<MutualContactRow*>(
-				delegate()->peerListRowAt(i).get())) {
-			mutual->setShown(shown);
-		}
-	}
-	delegate()->peerListRefreshRows();
 }
 
 void ContactsBoxController::setSectionHeadersShown(bool shown) {
@@ -982,13 +881,9 @@ bool ContactsBoxController::appendRow(not_null<UserData*> user) {
 }
 
 std::unique_ptr<PeerListRow> ContactsBoxController::createRow(
-	not_null<UserData *> user)
-{
-	if (user->flags() & UserDataFlag::MutualContact)
-	{
-		return std::make_unique<MutualContactRow>(
-			user,
-			_sortMode != SortMode::Alphabet);
+		not_null<UserData*> user) {
+	if (user->flags() & UserDataFlag::MutualContact) {
+		return std::make_unique<MutualContactRow>(user, this);
 	}
 	return std::make_unique<PeerListRow>(user);
 }
@@ -1224,6 +1119,8 @@ void ChooseTopicSearchController::searchOnServer() {
 		MTP_flags(MTPmessages_GetForumTopics::Flag::f_q),
 		_forum->peer()->input(),
 		MTP_string(_query),
+		MTPlong(), // icon_emoji_id
+		MTPBool(), // closed
 		MTP_int(_offsetDate),
 		MTP_int(_offsetId),
 		MTP_int(_offsetTopicId),

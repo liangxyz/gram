@@ -8,8 +8,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/timer.h"
-#include "data/data_message_reaction_id.h"
 #include "data/stickers/data_custom_emoji.h"
+#include "data/data_message_reaction_id.h"
 
 #include <deque>
 
@@ -143,13 +143,14 @@ public:
 
 	void preloadAnimationsFor(const ReactionId &emoji);
 
-	void send(not_null<HistoryItem*> item, bool addToRecent);
+	void send(not_null<HistoryItem*> item, bool addToRecent, bool big = false);
 	void sendBot(
 		not_null<HistoryItem*> item,
 		uint64 bot,
 		const ReactionId &reaction,
 		bool remove,
-		bool addToRecent);
+		bool addToRecent,
+		bool big);
 	void startBotSend(uint64 bot, FullMsgId message);
 	void finishBotSend(uint64 bot, FullMsgId message, bool success,
 		std::vector<ReactionId> chosen, QString error);
@@ -367,6 +368,7 @@ private:
 		ReactionId reaction;
 		bool remove = false;
 		bool addToRecent = false;
+		bool big = false;
 	};
 	std::map<std::pair<uint64, FullMsgId>, std::deque<BotReactionRequest>> _botQueue;
 
@@ -417,7 +419,7 @@ public:
 
 	using TopPaid = MessageReactionsTopPaid;
 
-	void add(const ReactionId &id, bool addToRecent);
+	void add(const ReactionId &id, bool addToRecent, bool big = false);
 	void remove(const ReactionId &id);
 	void applyBotChoices(
 		not_null<PeerData*> actor,

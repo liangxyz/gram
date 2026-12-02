@@ -7,32 +7,33 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_bottom_info.h"
 
-#include "ui/chat/message_bubble.h"
+#include "base/unixtime.h"
+#include "chat_helpers/emoji_interactions.h"
+#include "core/click_handler_types.h"
+#include "core/ui_integration.h"
+#include "data/data_channel.h"
+#include "data/data_message_reactions.h"
+#include "data/data_session.h"
+#include "history/view/media/history_view_media.h"
+#include "history/view/history_view_cursor_state.h"
+#include "history/view/history_view_message.h"
+#include "history/history.h"
+#include "history/history_item.h"
+#include "history/history_item_components.h"
+#include "history/history_item_helpers.h"
+#include "lang/lang_keys.h"
+#include "lottie/lottie_icon.h"
+#include "main/main_session.h"
 #include "ui/chat/chat_style.h"
+#include "ui/chat/message_bubble.h"
 #include "ui/effects/reaction_fly_animation.h"
 #include "ui/text/custom_emoji_helper.h"
 #include "ui/text/format_values.h"
 #include "ui/text/text_options.h"
 #include "ui/text/text_utilities.h"
 #include "ui/painter.h"
-#include "core/ui_integration.h"
-#include "lang/lang_keys.h"
-#include "history/history_item_components.h"
-#include "history/history_item_helpers.h"
-#include "history/history_item.h"
-#include "history/history.h"
-#include "history/view/media/history_view_media.h"
-#include "history/view/history_view_message.h"
-#include "history/view/history_view_cursor_state.h"
-#include "base/unixtime.h"
-#include "chat_helpers/emoji_interactions.h"
-#include "core/click_handler_types.h"
-#include "main/main_session.h"
-#include "lottie/lottie_icon.h"
-#include "data/data_channel.h"
-#include "data/data_session.h"
-#include "data/data_message_reactions.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_credits.h"
 
@@ -69,13 +70,19 @@ namespace {
 	return map.back().text;
 }
 
-[[nodiscard]] QString FormatEditedDate(QDateTime sent, QDateTime edited) {
+[[nodiscard]] QString FormatTime(QTime time, bool showSeconds) {
+	const auto format = showSeconds
+		? QLocale::system().timeFormat(QLocale::LongFormat).remove('t')
+		: QLocale::system().timeFormat(QLocale::ShortFormat);
+	return QLocale().toString(time, format);
+}
+
+[[nodiscard]] QString FormatEditedDate(
+		QDateTime sent,
+		QDateTime edited,
+		bool showSeconds) {
 	const auto today = QDateTime::currentDateTime().date();
-	const auto time = QLocale().toString(
-		edited.time(),
-		EnhancedSettings::Get(EnhancedSettings::Option::ShowSeconds)
-			? QLocale::system().timeFormat(QLocale::LongFormat).remove("t")
-			: QLocale::system().timeFormat(QLocale::ShortFormat));
+	const auto time = FormatTime(edited.time(), showSeconds);
 	if (sent.date() == today && edited.date() == today) {
 		return tr::lng_edited_at(tr::now, lt_time, time);
 	}
@@ -105,11 +112,11 @@ BottomInfo::BottomInfo(
 
 BottomInfo::~BottomInfo() = default;
 
-void BottomInfo::update(Data &&data, int availableWidth) {
+void BottomInfo::update(Data &&data) {
 	_data = std::move(data);
 	layout();
-	if (width() > 0) {
-		resizeGetHeight(std::min(maxWidth(), availableWidth));
+	if (_availableWidth >= 0) {
+		resizeGetHeight(_availableWidth);
 	}
 }
 
@@ -148,10 +155,13 @@ int BottomInfo::countEffectHeight(int newWidth) const {
 }
 
 int BottomInfo::firstLineWidth() const {
+	if (_availableWidth < 0) {
+		return maxWidth() - _effectMaxWidth;
+	}
 	if (height() == minHeight()) {
 		return width();
 	}
-	return maxWidth() - _effectMaxWidth;
+	return std::min(_firstLineWidth, width());
 }
 
 bool BottomInfo::isWide() const {
@@ -170,6 +180,9 @@ TextState BottomInfo::textState(
 		QPoint position) const {
 	const auto item = view->data();
 	auto result = TextState(item);
+	if (position.x() < 0 || position.x() >= width()) {
+		return result;
+	}
 	if (const auto link = replayEffectLink(view, position)) {
 		result.link = link;
 		return result;
@@ -303,6 +316,14 @@ void BottomInfo::paint(
 
 	auto right = position.x() + width();
 	const auto firstLineBottom = position.y() + st::msgDateFont->height;
+	const auto clipFirstLine = _firstLineWidth > width();
+	if (clipFirstLine) {
+		const auto rect = QRect(
+			position,
+			QSize(width(), st::msgDateFont->height));
+		p.save();
+		p.setClipRect(style::rtlrect(rect, outerWidth), Qt::IntersectClip);
+	}
 	if (_data.flags & Data::Flag::OutLayout) {
 		const auto &icon = (_data.flags & Data::Flag::Sending)
 			? (inverted
@@ -422,6 +443,9 @@ void BottomInfo::paint(
 			firstLineBottom + st::historyViewsTop,
 			outer(right, icon));
 	}
+	if (clipFirstLine) {
+		p.restore();
+	}
 	if (_effect) {
 		auto left = position.x();
 		auto top = position.y();
@@ -505,17 +529,33 @@ void BottomInfo::paintEffect(
 }
 
 QSize BottomInfo::countCurrentSize(int newWidth) {
-	if (newWidth >= maxWidth() || (_data.flags & Data::Flag::Shortcut)) {
+	_availableWidth = std::max(newWidth, 0);
+	const auto preferredFirstLine = maxWidth() - _effectMaxWidth;
+	if (_data.flags & Data::Flag::Shortcut) {
+		return optimalSize();
+	}
+	const auto reduction = std::max(preferredFirstLine - _availableWidth, 0);
+	const auto authorWidth = std::max(_preferredAuthorWidth - reduction, 0);
+	if (_laidOutAuthorWidth != authorWidth) {
+		_laidOutAuthorWidth = authorWidth;
+		layoutAuthorDateText(
+			st::msgDateFont->elided(_data.author, authorWidth));
+	}
+	_firstLineWidth = preferredFirstLine
+		- _preferredAuthorDateWidth
+		+ _authorEditedDate.maxWidth();
+	if (_availableWidth >= maxWidth()) {
 		return optimalSize();
 	}
 	const auto dateHeight = (_data.flags & Data::Flag::Sponsored)
 		? 0
 		: st::msgDateFont->height;
-	const auto noReactionsWidth = maxWidth() - _effectMaxWidth;
-	accumulate_min(newWidth, std::max(noReactionsWidth, _effectMaxWidth));
+	const auto width = std::min(
+		_availableWidth,
+		std::max(_firstLineWidth, _effectMaxWidth));
 	return QSize(
-		newWidth,
-		dateHeight + countEffectHeight(newWidth));
+		width,
+		dateHeight + countEffectHeight(width));
 }
 
 void BottomInfo::layout() {
@@ -543,34 +583,43 @@ void BottomInfo::layoutDateText() {
 		: _data.scheduleRepeatPeriod
 		? (SchedulePeriodText(_data.scheduleRepeatPeriod) + ' ')
 		: QString();
-	const auto author = _data.author;
-	const auto prefix = !author.isEmpty() ? u", "_q : QString();
-	const auto date = editedPrimary
-		? FormatEditedDate(_data.date, _data.editedDate)
-		: edited + ((_data.flags
-			& (Data::Flag::ForwardedDate | Data::Flag::FullDate))
-		? Ui::FormatDateTimeSavedFrom(
-			_data.date,
-			EnhancedSettings::Get(EnhancedSettings::Option::ShowSeconds))
-		: QLocale().toString(_data.date.time(), EnhancedSettings::Get(EnhancedSettings::Option::ShowSeconds)
-			? QLocale::system().timeFormat(QLocale::LongFormat).remove("t") 
-			: QLocale::system().timeFormat(QLocale::ShortFormat))) + _data.msgId;
-	const auto afterAuthor = prefix + date;
-	const auto afterAuthorWidth = st::msgDateFont->width(afterAuthor);
-	const auto authorWidth = st::msgDateFont->width(author);
-	const auto maxWidth = st::maxSignatureSize;
-	_authorElided = !author.isEmpty()
-		&& (authorWidth + afterAuthorWidth > maxWidth);
-	const auto name = _authorElided
-		? st::msgDateFont->elided(author, maxWidth - afterAuthorWidth)
-		: author;
+	const auto formatDate = [&](bool showSeconds) {
+		return editedPrimary
+			? FormatEditedDate(_data.date, _data.editedDate, showSeconds)
+			: edited + ((_data.flags
+				& (Data::Flag::ForwardedDate | Data::Flag::FullDate))
+				? Ui::FormatDateTimeSavedFrom(_data.date, showSeconds)
+				: FormatTime(_data.date.time(), showSeconds));
+	};
+	const auto showSeconds = EnhancedSettings::Get(
+		EnhancedSettings::Option::ShowSeconds);
+	_dateText = formatDate(showSeconds);
+	auto name = _data.author;
+	if (!name.isEmpty()) {
+		// Seconds and msgId stay outside the signature width limit.
+		const auto date = showSeconds ? formatDate(false) : _dateText;
+		const auto suffixWidth = st::msgDateFont->width(u", "_q + date);
+		name = st::msgDateFont->elided(
+			name,
+			std::max(st::maxSignatureSize - suffixWidth, 0));
+	}
+	if (!editedPrimary) {
+		_dateText += _data.msgId;
+	}
+	_preferredAuthorWidth = _laidOutAuthorWidth = st::msgDateFont->width(name);
+	layoutAuthorDateText(name);
+	_preferredAuthorDateWidth = _authorEditedDate.maxWidth();
+}
+
+void BottomInfo::layoutAuthorDateText(const QString &name) {
+	_authorElided = (name != _data.author);
 	const auto full = (_data.flags & Data::Flag::Sponsored)
 		? QString()
 		: (_data.flags & Data::Flag::Imported)
-		? (date + ' ' + tr::lng_imported(tr::now))
+		? (_dateText + ' ' + tr::lng_imported(tr::now))
 		: name.isEmpty()
-		? date
-		: (name + afterAuthor);
+		? _dateText
+		: (name + u", "_q + _dateText);
 	auto helper = Ui::Text::CustomEmojiHelper(
 		Core::TextContext({ .session = &_reactionsOwner->session() }));
 	auto marked = TextWithEntities();
