@@ -303,6 +303,13 @@ const DescriptorList &DescriptorData() {
 			"forward_retain_selection",
 			&tr::lng_settings_forward_retain_selection,
 			"enhanced/forward-retain-selection"),
+		Descriptor{
+			.id = OptionId::LinkTargetChannel,
+			.storageKey = "link_target_channel",
+			.controlId = "enhanced/link-target-channel",
+			.title = &tr::lng_settings_link_target_channel,
+			.defaultValue = QString(),
+		},
 		Bool(
 			OptionId::ShowRecentForwardTargets,
 			"show_recent_forward_targets",

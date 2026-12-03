@@ -2033,6 +2033,18 @@ void EditTagBox(
 	return result;
 }
 
+[[nodiscard]] PeerData *LookupLinkTargetChannel(
+		not_null<Main::Session*> session) {
+	const auto value = EnhancedSettings::Get(
+		EnhancedSettings::Option::LinkTargetChannel).toULongLong();
+	if (!value) {
+		return nullptr;
+	}
+	const auto peer = session->data().peerLoaded(
+		PeerId(PeerIdHelper(value)));
+	return (peer && peer->isBroadcast()) ? peer : nullptr;
+}
+
 } // namespace
 
 void AddPostLinkAction(
@@ -2050,6 +2062,69 @@ void AddPostLinkAction(
 			: tr::lng_context_copy_post_link)(tr::now),
 		[=] { CopyPostLink(controller, itemId, context); },
 		&st::menuIconLink);
+	AddSendPostLinkToChannelAction(menu, controller, item, context);
+}
+
+void AddSendPostLinkToChannelAction(
+		not_null<Ui::PopupMenu*> menu,
+		not_null<Window::SessionController*> controller,
+		not_null<HistoryItem*> item,
+		Context context) {
+	if (!item->hasDirectLink() || IsAnchoredEphemeral(item)) {
+		return;
+	}
+	const auto channel = LookupLinkTargetChannel(&controller->session());
+	if (!channel) {
+		return;
+	}
+	const auto itemId = item->fullId();
+	const auto channelId = channel->id;
+	menu->addAction(
+		tr::lng_context_send_link_to_channel(
+			tr::now,
+			lt_channel,
+			channel->name()),
+		[=] {
+			SendPostLinkToChannel(
+				controller->uiShow(),
+				itemId,
+				channelId,
+				context);
+		},
+		&st::menuIconShare);
+}
+
+void SendPostLinkToChannel(
+		std::shared_ptr<Main::SessionShow> show,
+		FullMsgId itemId,
+		PeerId channelId,
+		Context context) {
+	const auto session = &show->session();
+	const auto item = session->data().message(itemId);
+	const auto channel = session->data().peerLoaded(channelId);
+	if (!item || !item->hasDirectLink() || !channel) {
+		return;
+	}
+	const auto link = session->api().exportDirectMessageLink(
+		item,
+		(context == Context::Replies));
+	QGuiApplication::clipboard()->setText(link);
+	if (!Data::CanSendTexts(channel)) {
+		show->showToast(tr::lng_context_link_channel_unavailable(
+			tr::now,
+			lt_channel,
+			channel->name()));
+		return;
+	}
+	auto action = Api::SendAction(session->data().history(channel));
+	action.clearDraft = false;
+	auto message = Api::MessageToSend(std::move(action));
+	message.textWithTags = { link };
+	session->api().sendMessage(std::move(message));
+	show->showToast(tr::lng_context_link_sent_to_channel(
+		tr::now,
+		lt_channel,
+		channel->name()));
 }
 
 std::optional<QString> CurrentVoiceTimecode(FullMsgId itemId) {

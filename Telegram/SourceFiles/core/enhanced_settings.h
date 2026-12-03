@@ -91,6 +91,7 @@ enum class OptionId {
 	LlmTranslateExtraParameters,
 	DirectForwardWithoutOpeningChat,
 	ForwardRetainSelection,
+	LinkTargetChannel,
 	ShowRecentForwardTargets,
 	HideGramBalance,
 	ShowPeerInfo,
@@ -201,6 +202,8 @@ inline constexpr auto DirectForwardWithoutOpeningChat
 	= Key<bool>{ OptionId::DirectForwardWithoutOpeningChat };
 inline constexpr auto ForwardRetainSelection
 	= Key<bool>{ OptionId::ForwardRetainSelection };
+inline constexpr auto LinkTargetChannel
+	= Key<QString>{ OptionId::LinkTargetChannel };
 inline constexpr auto ShowRecentForwardTargets
 	= Key<bool>{ OptionId::ShowRecentForwardTargets };
 } // namespace Option

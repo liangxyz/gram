@@ -39,7 +39,11 @@ https://github.com/TDesktop-x64/tdesktop/blob/dev/LEGAL
 #include "ui/boxes/confirm_box.h"
 #include "platform/platform_specific.h"
 #include "window/window_controller.h"
+#include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
+#include "inline_bots/bot_attach_web_view.h"
+#include "data/data_peer.h"
+#include "data/data_thread.h"
 #include "lang/lang_keys.h"
 #include "lang/lang_instance.h"
 #include "core/application.h"
@@ -253,6 +257,21 @@ struct DecodeEnhancedSettingsResult {
 			},
 			.deeplink
 				= u"tg://settings/enhanced/forward-retain-selection"_q,
+		};
+	});
+
+	builder.add(nullptr, [] {
+		return Builder::SearchEntry{
+			.id = u"enhanced/link-target-channel"_q,
+			.title = tr::lng_settings_link_target_channel(tr::now),
+			.keywords = {
+				u"link"_q,
+				u"channel"_q,
+				u"copy"_q,
+				u"send"_q,
+			},
+			.deeplink
+				= u"tg://settings/enhanced/link-target-channel"_q,
 		};
 	});
 
@@ -897,6 +916,55 @@ struct DecodeEnhancedSettingsResult {
 			content,
 			EnhancedSettings::Option::ForwardRetainSelection,
 			tr::lng_settings_forward_retain_selection_desc());
+
+		const auto linkChannelKey
+			= EnhancedSettings::Option::LinkTargetChannel;
+		const auto linkChannelName = [=](const QString &value) -> QString {
+			const auto bare = value.toULongLong();
+			if (!bare) {
+				return tr::lng_settings_link_target_channel_none(tr::now);
+			}
+			const auto peer = controller()->session().data().peerLoaded(
+				PeerId(PeerIdHelper(bare)));
+			return peer ? peer->name() : value;
+		};
+		addLabeledActionOption(
+			content,
+			linkChannelKey.id,
+			EnhancedSettings::Watch(linkChannelKey) | rpl::map(linkChannelName),
+			[=] {
+				controller()->show(Window::PrepareChooseRecipientBox(
+					&controller()->session(),
+					[=](not_null<Data::Thread*> thread) {
+						EnhancedSettings::ApplyOption(
+							controller(),
+							linkChannelKey,
+							QString::number(thread->peer()->id.value));
+						return true;
+					},
+					tr::lng_settings_link_target_channel_choose(),
+					nullptr,
+					InlineBots::PeerType::Broadcast));
+			});
+		const auto removeLinkChannelWrap = content->add(
+			object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+				content,
+				object_ptr<Ui::VerticalLayout>(content)));
+		AddButtonWithIcon(
+			removeLinkChannelWrap->entity(),
+			tr::lng_settings_link_target_channel_remove(),
+			st::settingsAttentionButton
+		)->addClickHandler([=] {
+			EnhancedSettings::ApplyOption(
+				controller(),
+				linkChannelKey,
+				QString());
+		});
+		removeLinkChannelWrap->toggleOn(
+			EnhancedSettings::Watch(linkChannelKey
+			) | rpl::map([](const QString &value) {
+				return !value.isEmpty();
+			}));
 		addToggleOption(
 			content,
 			EnhancedSettings::Option::DisableCloudDraftSync);

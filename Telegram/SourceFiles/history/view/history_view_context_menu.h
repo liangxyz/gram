@@ -91,6 +91,16 @@ void CopyPostLink(
 	FullMsgId itemId,
 	Context context,
 	std::optional<TimeId> videoTimestamp = {});
+void AddSendPostLinkToChannelAction(
+	not_null<Ui::PopupMenu*> menu,
+	not_null<Window::SessionController*> controller,
+	not_null<HistoryItem*> item,
+	Context context);
+void SendPostLinkToChannel(
+	std::shared_ptr<Main::SessionShow> show,
+	FullMsgId itemId,
+	PeerId channelId,
+	Context context);
 void ViewAsJSON(
 	not_null<Window::SessionController*> controller,
 	FullMsgId itemId);
