@@ -268,6 +268,7 @@ struct DecodeEnhancedSettingsResult {
 			.keywords = {
 				u"link"_q,
 				u"channel"_q,
+				u"bot"_q,
 				u"copy"_q,
 				u"send"_q,
 			},
@@ -929,6 +930,12 @@ struct DecodeEnhancedSettingsResult {
 				PeerId(PeerIdHelper(bare)));
 			return peer ? peer->name() : value;
 		};
+		const auto linkTargetTypes = [] {
+			auto result = InlineBots::PeerTypes();
+			result |= InlineBots::PeerType::Broadcast;
+			result |= InlineBots::PeerType::Bot;
+			return result;
+		}();
 		addLabeledActionOption(
 			content,
 			linkChannelKey.id,
@@ -953,7 +960,7 @@ struct DecodeEnhancedSettingsResult {
 					},
 					tr::lng_settings_link_target_channel_choose(),
 					nullptr,
-					InlineBots::PeerType::Broadcast));
+					linkTargetTypes));
 			});
 		const auto removeLinkChannelWrap = content->add(
 			object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(

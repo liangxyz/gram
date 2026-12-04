@@ -2042,7 +2042,9 @@ void EditTagBox(
 	}
 	const auto peer = session->data().peerLoaded(
 		PeerId(PeerIdHelper(value)));
-	return (peer && peer->isBroadcast()) ? peer : nullptr;
+	return (peer && (peer->isBroadcast() || peer->isBot()))
+		? peer
+		: nullptr;
 }
 
 } // namespace
