@@ -2118,10 +2118,11 @@ void SendPostLinkToChannel(
 	}
 	auto action = Api::SendAction(session->data().history(channel));
 	action.clearDraft = false;
+	action.keepForwardDraft = true;
 	auto message = Api::MessageToSend(std::move(action));
 	message.textWithTags = { link };
 	session->api().sendMessage(std::move(message));
-	show->showToast(tr::lng_context_link_sent_to_channel(
+	show->showToast(tr::lng_context_link_sending_to_channel(
 		tr::now,
 		lt_channel,
 		channel->name()));

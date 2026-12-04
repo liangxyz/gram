@@ -4015,7 +4015,7 @@ void ApiWrap::finishForwarding(const SendAction &action) {
 	auto toForward = history->resolveForwardDraft(
 		topicRootId,
 		monoforumPeerId);
-	if (!toForward.items.empty()) {
+	if (!action.keepForwardDraft && !toForward.items.empty()) {
 		const auto error = GetErrorForSending(
 			history->peer,
 			{

@@ -42,6 +42,7 @@ https://github.com/TDesktop-x64/tdesktop/blob/dev/LEGAL
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
 #include "inline_bots/bot_attach_web_view.h"
+#include "data/data_chat_participant_status.h"
 #include "data/data_peer.h"
 #include "data/data_thread.h"
 #include "lang/lang_keys.h"
@@ -936,6 +937,14 @@ struct DecodeEnhancedSettingsResult {
 				controller()->show(Window::PrepareChooseRecipientBox(
 					&controller()->session(),
 					[=](not_null<Data::Thread*> thread) {
+						if (!Data::CanSendTexts(thread)) {
+							controller()->showToast(
+								tr::lng_settings_link_target_channel_unavailable(
+									tr::now,
+									lt_channel,
+									thread->peer()->name()));
+							return false;
+						}
 						EnhancedSettings::ApplyOption(
 							controller(),
 							linkChannelKey,
