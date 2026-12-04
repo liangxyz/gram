@@ -4012,10 +4012,10 @@ void ApiWrap::finishForwarding(const SendAction &action) {
 	const auto history = action.history;
 	const auto topicRootId = action.replyTo.topicRootId;
 	const auto monoforumPeerId = action.replyTo.monoforumPeerId;
-	auto toForward = history->resolveForwardDraft(
-		topicRootId,
-		monoforumPeerId);
-	if (!action.keepForwardDraft && !toForward.items.empty()) {
+	auto toForward = action.keepForwardDraft
+		? Data::ResolvedForwardDraft()
+		: history->resolveForwardDraft(topicRootId, monoforumPeerId);
+	if (!toForward.items.empty()) {
 		const auto error = GetErrorForSending(
 			history->peer,
 			{
