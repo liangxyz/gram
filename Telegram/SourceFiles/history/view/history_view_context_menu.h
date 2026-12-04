@@ -12,9 +12,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/history_view_element.h"
 
 class History;
+class PeerData;
 
 namespace Data {
 class Session;
+class Thread;
 struct ReactionId;
 } // namespace Data
 
@@ -99,8 +101,21 @@ void AddSendPostLinkToChannelAction(
 void SendPostLinkToChannel(
 	std::shared_ptr<Main::SessionShow> show,
 	FullMsgId itemId,
-	PeerId channelId,
+	PeerId peerId,
+	MsgId topicRootId,
+	PeerId monoforumPeerId,
 	Context context);
+
+struct LinkTarget {
+	PeerData *peer = nullptr;
+	MsgId topicRootId = 0;
+	PeerId monoforumPeerId = 0;
+};
+[[nodiscard]] LinkTarget ParseLinkTarget(
+	not_null<Main::Session*> session,
+	const QString &value);
+[[nodiscard]] QString LinkTargetValue(not_null<Data::Thread*> thread);
+[[nodiscard]] QString LinkTargetName(const LinkTarget &target);
 void ViewAsJSON(
 	not_null<Window::SessionController*> controller,
 	FullMsgId itemId);

@@ -56,6 +56,7 @@ https://github.com/TDesktop-x64/tdesktop/blob/dev/LEGAL
 #include "data/data_session.h"
 #include "data/data_histories.h"
 #include "history/history.h"
+#include "history/view/history_view_context_menu.h"
 #include "iv/iv_instance.h"
 #include "main/main_session.h"
 #include "layout/layout_item_base.h"
@@ -269,6 +270,8 @@ struct DecodeEnhancedSettingsResult {
 				u"link"_q,
 				u"channel"_q,
 				u"bot"_q,
+				u"group"_q,
+				u"chat"_q,
 				u"copy"_q,
 				u"send"_q,
 			},
@@ -922,18 +925,21 @@ struct DecodeEnhancedSettingsResult {
 		const auto linkChannelKey
 			= EnhancedSettings::Option::LinkTargetChannel;
 		const auto linkChannelName = [=](const QString &value) -> QString {
-			const auto bare = value.toULongLong();
-			if (!bare) {
+			if (value.isEmpty()) {
 				return tr::lng_settings_link_target_channel_none(tr::now);
 			}
-			const auto peer = controller()->session().data().peerLoaded(
-				PeerId(PeerIdHelper(bare)));
-			return peer ? peer->name() : value;
+			const auto target = HistoryView::ParseLinkTarget(
+				&controller()->session(),
+				value);
+			return target.peer
+				? HistoryView::LinkTargetName(target)
+				: value;
 		};
 		const auto linkTargetTypes = [] {
 			auto result = InlineBots::PeerTypes();
 			result |= InlineBots::PeerType::Broadcast;
 			result |= InlineBots::PeerType::Bot;
+			result |= InlineBots::PeerType::Group;
 			return result;
 		}();
 		addLabeledActionOption(
@@ -955,7 +961,7 @@ struct DecodeEnhancedSettingsResult {
 						EnhancedSettings::ApplyOption(
 							controller(),
 							linkChannelKey,
-							QString::number(thread->peer()->id.value));
+							HistoryView::LinkTargetValue(thread));
 						return true;
 					},
 					tr::lng_settings_link_target_channel_choose(),
