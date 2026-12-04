@@ -625,7 +625,8 @@ Error ValidateSend(BotId bot, const Api::SendAction &action) {
 	if (action.replaceMediaOf) {
 		return { u"UNSUPPORTED_SEND_OPTIONS"_q };
 	}
-	if (!history->forwardDraft(action.replyTo.topicRootId,
+	if (!action.keepForwardDraft
+		&& !history->forwardDraft(action.replyTo.topicRootId,
 			action.replyTo.monoforumPeerId).ids.empty()) {
 		return { u"UNSUPPORTED_FORWARD"_q };
 	}

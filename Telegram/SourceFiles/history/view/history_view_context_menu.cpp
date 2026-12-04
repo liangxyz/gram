@@ -2167,16 +2167,24 @@ void SendPostLinkToChannel(
 		.topicRootId = topicRootId,
 		.monoforumPeerId = monoforumPeerId,
 	});
+	const auto history = session->data().history(peer);
 	if (!(topic
 		? Data::CanSendTexts(topic)
-		: Data::CanSendTexts(peer, !topicRootId))) {
+		: Data::CanSendTexts(peer, !topicRootId))
+		|| (monoforumPeerId && !peer->amMonoforumAdmin())) {
 		show->showToast(tr::lng_context_link_channel_unavailable(
 			tr::now,
 			lt_channel,
 			name));
 		return;
+	} else if (monoforumPeerId && BotUse::Selected(history)) {
+		show->showToast(tr::lng_context_link_bot_use_sublist_unavailable(
+			tr::now,
+			lt_channel,
+			name));
+		return;
 	}
-	auto action = Api::SendAction(session->data().history(peer));
+	auto action = Api::SendAction(history);
 	if (topicRootId) {
 		action.replyTo.messageId = FullMsgId(peer->id, topicRootId);
 		action.replyTo.topicRootId = topicRootId;
