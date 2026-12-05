@@ -1656,6 +1656,14 @@ void ListWidget::showContextMenu(
 					forwardSelected();
 				}),
 				&st::menuIconForward);
+			if (!_controller->storiesPeer()) {
+				HistoryView::AddForwardToLinkTargetAction(
+					_contextMenu.get(),
+					_controller->parentController(),
+					collectSelectedIds(),
+					true,
+					crl::guard(this, [this] { clearSelected(); }));
+			}
 		}
 		if (canDeleteAll()) {
 			_contextMenu->addAction(
@@ -1719,6 +1727,13 @@ void ListWidget::showContextMenu(
 					tr::lng_context_forward_msg(tr::now),
 					crl::guard(this, [=] { forwardItem(globalId); }),
 					&st::menuIconForward);
+				if (!_controller->storiesPeer()) {
+					HistoryView::AddForwardToLinkTargetAction(
+						_contextMenu.get(),
+						_controller->parentController(),
+						{ 1, item->fullId() },
+						false);
+				}
 			}
 			if (selectionData.canDelete) {
 				if (_controller->isDownloads()) {

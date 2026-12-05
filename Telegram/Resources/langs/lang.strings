@@ -9422,6 +9422,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_context_links_bot_use_sublist_unavailable" = "Links copied. Sending to {channel} with the selected BotUse identity is unavailable.";
 "lng_context_link_send_error" = "Link copied. {error}";
 "lng_context_links_send_error" = "Links copied. {error}";
+"lng_context_forward_to_target" = "Forward as Copy to {channel}";
+"lng_context_forward_selected_to_target" = "Forward Selected as Copy to {channel}";
+"lng_context_forward_target_unavailable" = "Forwarding to {channel} is unavailable for this account.";
+"lng_context_forward_target_price_loading" = "Checking the message price in {channel}. Try again in a moment.";
 "lng_settings_mpris_call_hangup" = "Use media controls to accept or hangup";
 "lng_settings_enhanced" = "Enhanced Settings";
 "lng_bot_use_settings" = "BotUse Settings";

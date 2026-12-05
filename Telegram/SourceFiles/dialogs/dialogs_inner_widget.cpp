@@ -4163,6 +4163,11 @@ void InnerWidget::fillSearchResultMenu(
 				Window::ShowForwardMessagesBox(controller, { 1, itemId });
 			}
 		}, &st::menuIconForward);
+		HistoryView::AddForwardToLinkTargetAction(
+			menu,
+			controller,
+			{ 1, itemId },
+			false);
 	}
 	if (item->canDelete()) {
 		menu->addAction(Ui::DeleteMessageContextAction(

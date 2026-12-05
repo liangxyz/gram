@@ -110,6 +110,12 @@ void SendPostLinksToChannel(
 	MsgId topicRootId,
 	PeerId monoforumPeerId,
 	Context context);
+void AddForwardToLinkTargetAction(
+	not_null<Ui::PopupMenu*> menu,
+	not_null<Window::SessionController*> controller,
+	const MessageIdsList &ids,
+	bool selected,
+	Fn<void()> done = nullptr);
 
 struct LinkTarget {
 	PeerData *peer = nullptr;

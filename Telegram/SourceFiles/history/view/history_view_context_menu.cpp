@@ -34,6 +34,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/stickers_box.h"
 #include "boxes/translate_box.h"
 #include "chat_helpers/message_field.h" // FactcheckFieldIniter.
+#include "chat_helpers/share_message_phrase_factory.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
 #include "core/enhanced_settings.h"
@@ -46,6 +47,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_chat.h"
 #include "data/data_document.h"
 #include "data/data_file_click_handler.h"
+#include "data/data_forum.h"
 #include "data/data_forum_topic.h"
 #include "data/data_groups.h"
 #include "data/data_media_types.h"
@@ -603,6 +605,57 @@ void AddSendLinksToTargetAction(
 		return;
 	}
 	AddSendPostLinkToChannelAction(menu, controller, item, context);
+}
+
+void AddForwardToTargetAction(
+		not_null<Ui::PopupMenu*> menu,
+		const ContextMenuRequest &request,
+		not_null<ListWidget*> list) {
+	if (const auto history = MenuHistory(request)) {
+		if (BotUse::Selected(history)) {
+			return;
+		}
+	}
+	const auto controller = request.navigation->parentController();
+	if (request.overSelection && !request.selectedItems.empty()) {
+		if (!ranges::all_of(request.selectedItems, &SelectedItem::canForward)) {
+			return;
+		}
+		const auto weak = base::make_weak(list);
+		AddForwardToLinkTargetAction(
+			menu,
+			controller,
+			ExtractIdsList(request.selectedItems),
+			true,
+			[=] {
+				if (const auto strong = weak.get()) {
+					strong->cancelSelection();
+				}
+			});
+		return;
+	} else if (!request.selectedItems.empty()) {
+		return;
+	}
+	const auto item = request.item;
+	if (!item || !item->allowsForward() || IsAnchoredEphemeral(item)) {
+		return;
+	}
+	const auto owner = &item->history()->owner();
+	const auto asGroup = (request.pointState != PointState::GroupPart);
+	if (asGroup) {
+		if (const auto group = owner->groups().find(item)) {
+			if (!ranges::all_of(group->items, &HistoryItem::allowsForward)) {
+				return;
+			}
+		}
+	}
+	AddForwardToLinkTargetAction(
+		menu,
+		controller,
+		(asGroup
+			? owner->itemOrItsGroup(item)
+			: MessageIdsList{ 1, item->fullId() }),
+		false);
 }
 
 bool AddForwardSelectedAction(
@@ -1811,6 +1864,7 @@ void AddMessageActions(
 	AddSendLinksToTargetAction(menu, request);
 	AddMsgsFromUserAction(menu, request, list);
 	AddForwardAction(menu, request, list);
+	AddForwardToTargetAction(menu, request, list);
 	AddRepeaterAction(menu, request, list);
 	AddHideMessageAction(menu, request, list);
 	AddOfferAction(menu, request, list);
@@ -2087,6 +2141,126 @@ void EditTagBox(
 	return unique;
 }
 
+struct ForwardToLinkTargetRequest {
+	MessageIdsList ids;
+	PeerId peerId = 0;
+	MsgId topicRootId = 0;
+	PeerId monoforumPeerId = 0;
+	Fn<void()> done;
+	int starsApproved = 0;
+	bool topicRequested = false;
+};
+
+// Forwards the items to the link target with sender names dropped, using
+// the checks of the "Forward as copy" box: send rights and slowmode through
+// GetErrorForSending, then the paid messages confirmation.
+void ForwardToLinkTarget(
+		std::shared_ptr<Main::SessionShow> show,
+		ForwardToLinkTargetRequest request) {
+	const auto session = &show->session();
+	const auto peer = session->data().peerLoaded(request.peerId);
+	auto items = session->data().idsToItems(request.ids);
+	if (!peer || items.empty()) {
+		return;
+	}
+	const auto topicRootId = request.topicRootId;
+	const auto forum = topicRootId ? peer->forum() : nullptr;
+	if (forum && !forum->topicFor(topicRootId) && !request.topicRequested) {
+		// The send rights check needs the topic itself, load it first.
+		request.topicRequested = true;
+		forum->requestTopic(topicRootId, crl::guard(session, [=] {
+			ForwardToLinkTarget(show, request);
+		}));
+		return;
+	}
+	ranges::sort(items, ranges::less(), [](not_null<HistoryItem*> item) {
+		return std::make_pair(item->date(), item->id.bare);
+	});
+	const auto monoforumPeerId = request.monoforumPeerId;
+	const auto name = LinkTargetName({
+		.peer = peer,
+		.topicRootId = topicRootId,
+		.monoforumPeerId = monoforumPeerId,
+	});
+	if (monoforumPeerId && !peer->amMonoforumAdmin()) {
+		show->showToast(tr::lng_context_forward_target_unavailable(
+			tr::now,
+			lt_channel,
+			name));
+		return;
+	}
+	const auto history = session->data().history(peer);
+	const auto error = ::GetErrorForSending(peer, {
+		.topicRootId = topicRootId,
+		.forward = &items,
+	});
+	if (error) {
+		const auto topic = peer->forumTopicFor(topicRootId);
+		const auto thread = topic
+			? static_cast<Data::Thread*>(topic)
+			: history.get();
+		show->showBox(::MakeSendErrorBox({ error, thread }, false));
+		return;
+	}
+	const auto details = ::ComputePaymentDetails(peer, int(items.size()));
+	if (!details) {
+		show->showToast(tr::lng_context_forward_target_price_loading(
+			tr::now,
+			lt_channel,
+			name));
+		return;
+	} else if (details->stars > request.starsApproved) {
+		const auto stars = details->stars;
+		::ShowSendPaidConfirm(show, peer, *details, [=] {
+			auto approved = request;
+			approved.starsApproved = stars;
+			ForwardToLinkTarget(show, std::move(approved));
+		});
+		return;
+	}
+	auto action = Api::SendAction(history);
+	if (topicRootId) {
+		action.replyTo.messageId = FullMsgId(peer->id, topicRootId);
+		action.replyTo.topicRootId = topicRootId;
+	}
+	if (monoforumPeerId) {
+		action.replyTo.monoforumPeerId = monoforumPeerId;
+	}
+	action.clearDraft = false;
+	action.options.starsApproved = request.starsApproved;
+	const auto phraseArgs = ChatHelpers::ForwardedMessagePhraseArgs{
+		.toCount = 1,
+		.singleMessage = (items.size() == 1),
+		.to1 = peer,
+	};
+	const auto done = request.done;
+	session->api().forwardMessages(
+		Data::ResolvedForwardDraft{
+			.items = std::move(items),
+			.options = Data::ForwardOptions::NoSenderNames,
+		},
+		std::move(action),
+		[=] {
+			if (done && !EnhancedSettings::Get(
+					EnhancedSettings::Option::ForwardRetainSelection)) {
+				done();
+			}
+			if (!show->valid()) {
+				return;
+			}
+			const auto phrase = rpl::variable<TextWithEntities>(
+				ChatHelpers::ForwardedMessagePhrase(phraseArgs)).current();
+			if (!phrase.empty()) {
+				show->showToast({
+					.text = phrase,
+					.iconLottie = ChatHelpers::ForwardedMessagePhraseIcon(
+						phraseArgs),
+					.iconLottieSize = st::toastLottieIconSize,
+				});
+			}
+		});
+}
+
 } // namespace
 
 LinkTarget ParseLinkTarget(
@@ -2302,6 +2476,43 @@ void SendPostLinksToChannel(
 			tr::now,
 			lt_channel,
 			name));
+}
+
+void AddForwardToLinkTargetAction(
+		not_null<Ui::PopupMenu*> menu,
+		not_null<Window::SessionController*> controller,
+		const MessageIdsList &ids,
+		bool selected,
+		Fn<void()> done) {
+	if (ids.empty()) {
+		return;
+	}
+	const auto target = ParseLinkTarget(
+		&controller->session(),
+		EnhancedSettings::Get(EnhancedSettings::Option::LinkTargetChannel));
+	if (!target.peer) {
+		return;
+	}
+	const auto peerId = target.peer->id;
+	const auto topicRootId = target.topicRootId;
+	const auto monoforumPeerId = target.monoforumPeerId;
+	menu->addAction(
+		(selected
+			? tr::lng_context_forward_selected_to_target
+			: tr::lng_context_forward_to_target)(
+				tr::now,
+				lt_channel,
+				LinkTargetName(target)),
+		[=] {
+			ForwardToLinkTarget(controller->uiShow(), {
+				.ids = ids,
+				.peerId = peerId,
+				.topicRootId = topicRootId,
+				.monoforumPeerId = monoforumPeerId,
+				.done = done,
+			});
+		},
+		&st::menuIconForward);
 }
 
 std::optional<QString> CurrentVoiceTimecode(FullMsgId itemId) {

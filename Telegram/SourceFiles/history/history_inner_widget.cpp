@@ -3702,6 +3702,12 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				_menu->addAction(tr::lng_context_forward_selected_no_quote(tr::now), [=] {
 					_widget->forwardNoQuoteSelected();
 				}, &st::menuIconForward);
+				HistoryView::AddForwardToLinkTargetAction(
+					_menu.get(),
+					controller,
+					getSelectedItems(),
+					true,
+					crl::guard(this, [=] { _widget->clearSelected(); }));
 				_menu->addAction(tr::lng_forward_to_saved_message(tr::now), [=] {
 					_widget->forwardSelectedToSavedMessages();
 				}, &st::menuIconFave);
@@ -3771,6 +3777,11 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 							}
 						}, &st::menuIconForward);
 					}
+					HistoryView::AddForwardToLinkTargetAction(
+						_menu.get(),
+						controller,
+						{ 1, itemId },
+						false);
 				}
 				if (!HistoryView::AddBotUseRepeaterAction(_menu, _history, item)
 					&& (item->history()->peer->isMegagroup()
@@ -4194,6 +4205,12 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				_menu->addAction(tr::lng_context_forward_selected_no_quote(tr::now), [=] {
 					_widget->forwardNoQuoteSelected();
 				}, &st::menuIconForward);
+				HistoryView::AddForwardToLinkTargetAction(
+					_menu.get(),
+					controller,
+					getSelectedItems(),
+					true,
+					crl::guard(this, [=] { _widget->clearSelected(); }));
 				_menu->addAction(tr::lng_forward_to_saved_message(tr::now), [=] {
 					_widget->forwardSelectedToSavedMessages();
 				}, &st::menuIconFave);
@@ -4262,6 +4279,11 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 							}
 						}, &st::menuIconForward);
 					}
+					HistoryView::AddForwardToLinkTargetAction(
+						_menu.get(),
+						controller,
+						session().data().itemOrItsGroup(item),
+						false);
 				}
 				if (!HistoryView::AddBotUseRepeaterAction(_menu, _history, item)
 					&& (item->history()->peer->isMegagroup()
