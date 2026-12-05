@@ -4163,7 +4163,7 @@ void InnerWidget::fillSearchResultMenu(
 				Window::ShowForwardMessagesBox(controller, { 1, itemId });
 			}
 		}, &st::menuIconForward);
-		HistoryView::AddForwardToLinkTargetAction(
+		HistoryView::AddForwardAsCopyToTargetAction(
 			menu,
 			controller,
 			{ 1, itemId },

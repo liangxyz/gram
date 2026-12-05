@@ -282,6 +282,24 @@ struct DecodeEnhancedSettingsResult {
 
 	builder.add(nullptr, [] {
 		return Builder::SearchEntry{
+			.id = u"enhanced/forward-target-chat"_q,
+			.title = tr::lng_settings_forward_target_chat(tr::now),
+			.keywords = {
+				u"forward"_q,
+				u"copy"_q,
+				u"quote"_q,
+				u"channel"_q,
+				u"bot"_q,
+				u"group"_q,
+				u"chat"_q,
+			},
+			.deeplink
+				= u"tg://settings/enhanced/forward-target-chat"_q,
+		};
+	});
+
+	builder.add(nullptr, [] {
+		return Builder::SearchEntry{
 			.id = u"enhanced/extra-context-menu-options"_q,
 			.title = tr::lng_settings_extra_context_menu_options(tr::now),
 			.keywords = {
@@ -922,9 +940,7 @@ struct DecodeEnhancedSettingsResult {
 			EnhancedSettings::Option::ForwardRetainSelection,
 			tr::lng_settings_forward_retain_selection_desc());
 
-		const auto linkChannelKey
-			= EnhancedSettings::Option::LinkTargetChannel;
-		const auto linkChannelName = [=](const QString &value) -> QString {
+		const auto targetChatName = [=](const QString &value) -> QString {
 			if (value.isEmpty()) {
 				return tr::lng_settings_link_target_channel_none(tr::now);
 			}
@@ -935,58 +951,75 @@ struct DecodeEnhancedSettingsResult {
 				? HistoryView::LinkTargetName(target)
 				: value;
 		};
-		const auto linkTargetTypes = [] {
+		const auto targetChatTypes = [] {
 			auto result = InlineBots::PeerTypes();
 			result |= InlineBots::PeerType::Broadcast;
 			result |= InlineBots::PeerType::Bot;
 			result |= InlineBots::PeerType::Group;
 			return result;
 		}();
-		addLabeledActionOption(
-			content,
-			linkChannelKey.id,
-			EnhancedSettings::Watch(linkChannelKey) | rpl::map(linkChannelName),
-			[=] {
-				controller()->show(Window::PrepareChooseRecipientBox(
-					&controller()->session(),
-					[=](not_null<Data::Thread*> thread) {
-						if (!Data::CanSendTexts(thread)) {
-							controller()->showToast(
-								tr::lng_settings_link_target_channel_unavailable(
-									tr::now,
-									lt_channel,
-									thread->peer()->name()));
-							return false;
-						}
-						EnhancedSettings::ApplyOption(
-							controller(),
-							linkChannelKey,
-							HistoryView::LinkTargetValue(thread));
-						return true;
-					},
-					tr::lng_settings_link_target_channel_choose(),
-					nullptr,
-					linkTargetTypes));
-			});
-		const auto removeLinkChannelWrap = content->add(
-			object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+		// One chat picker row plus its remove button, for each target chat
+		// option. canSend decides which picked chats the option accepts.
+		const auto addTargetChatOption = [=](
+				EnhancedSettings::Key<QString> key,
+				Fn<bool(not_null<Data::Thread*>)> canSend,
+				rpl::producer<QString> removeText) {
+			addLabeledActionOption(
 				content,
-				object_ptr<Ui::VerticalLayout>(content)));
-		AddButtonWithIcon(
-			removeLinkChannelWrap->entity(),
-			tr::lng_settings_link_target_channel_remove(),
-			st::settingsAttentionButton
-		)->addClickHandler([=] {
-			EnhancedSettings::ApplyOption(
-				controller(),
-				linkChannelKey,
-				QString());
-		});
-		removeLinkChannelWrap->toggleOn(
-			EnhancedSettings::Watch(linkChannelKey
-			) | rpl::map([](const QString &value) {
-				return !value.isEmpty();
-			}));
+				key.id,
+				EnhancedSettings::Watch(key) | rpl::map(targetChatName),
+				[=] {
+					controller()->show(Window::PrepareChooseRecipientBox(
+						&controller()->session(),
+						[=](not_null<Data::Thread*> thread) {
+							if (!canSend(thread)) {
+								controller()->showToast(
+									tr::lng_settings_link_target_channel_unavailable(
+										tr::now,
+										lt_channel,
+										thread->peer()->name()));
+								return false;
+							}
+							EnhancedSettings::ApplyOption(
+								controller(),
+								key,
+								HistoryView::LinkTargetValue(thread));
+							return true;
+						},
+						tr::lng_settings_link_target_channel_choose(),
+						nullptr,
+						targetChatTypes));
+				});
+			const auto removeWrap = content->add(
+				object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+					content,
+					object_ptr<Ui::VerticalLayout>(content)));
+			AddButtonWithIcon(
+				removeWrap->entity(),
+				std::move(removeText),
+				st::settingsAttentionButton
+			)->addClickHandler([=] {
+				EnhancedSettings::ApplyOption(controller(), key, QString());
+			});
+			removeWrap->toggleOn(
+				EnhancedSettings::Watch(key
+				) | rpl::map([](const QString &value) {
+					return !value.isEmpty();
+				}));
+		};
+		addTargetChatOption(
+			EnhancedSettings::Option::LinkTargetChannel,
+			[](not_null<Data::Thread*> thread) {
+				return Data::CanSendTexts(thread);
+			},
+			tr::lng_settings_link_target_channel_remove());
+		// Forwarded messages may carry media only, so any send right fits.
+		addTargetChatOption(
+			EnhancedSettings::Option::ForwardTargetChat,
+			[](not_null<Data::Thread*> thread) {
+				return Data::CanSendAnything(thread);
+			},
+			tr::lng_settings_forward_target_chat_remove());
 		addToggleOption(
 			content,
 			EnhancedSettings::Option::DisableCloudDraftSync);

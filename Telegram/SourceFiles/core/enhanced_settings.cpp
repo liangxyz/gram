@@ -310,6 +310,13 @@ const DescriptorList &DescriptorData() {
 			.title = &tr::lng_settings_link_target_channel,
 			.defaultValue = QString(),
 		},
+		Descriptor{
+			.id = OptionId::ForwardTargetChat,
+			.storageKey = "forward_target_chat",
+			.controlId = "enhanced/forward-target-chat",
+			.title = &tr::lng_settings_forward_target_chat,
+			.defaultValue = QString(),
+		},
 		Bool(
 			OptionId::ShowRecentForwardTargets,
 			"show_recent_forward_targets",

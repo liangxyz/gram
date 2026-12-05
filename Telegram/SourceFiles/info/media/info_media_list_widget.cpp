@@ -1657,7 +1657,7 @@ void ListWidget::showContextMenu(
 				}),
 				&st::menuIconForward);
 			if (!_controller->storiesPeer()) {
-				HistoryView::AddForwardToLinkTargetAction(
+				HistoryView::AddForwardAsCopyToTargetAction(
 					_contextMenu.get(),
 					_controller->parentController(),
 					collectSelectedIds(),
@@ -1728,7 +1728,7 @@ void ListWidget::showContextMenu(
 					crl::guard(this, [=] { forwardItem(globalId); }),
 					&st::menuIconForward);
 				if (!_controller->storiesPeer()) {
-					HistoryView::AddForwardToLinkTargetAction(
+					HistoryView::AddForwardAsCopyToTargetAction(
 						_contextMenu.get(),
 						_controller->parentController(),
 						{ 1, item->fullId() },

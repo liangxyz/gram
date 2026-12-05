@@ -71,6 +71,8 @@
     "lng_settings_link_target_channel_choose": "Choose chat",
     "lng_settings_link_target_channel_remove": "Remove chat for message links",
     "lng_settings_link_target_channel_unavailable": "Sending messages to {channel} is unavailable for this account.",
+    "lng_settings_forward_target_chat": "Chat for forwarding as copy",
+    "lng_settings_forward_target_chat_remove": "Remove chat for forwarding as copy",
     "lng_context_send_link_to_channel": "Copy Link and Send to {channel}",
     "lng_context_link_sending_to_channel": "Link copied. Sending it to {channel}.",
     "lng_context_link_channel_unavailable": "Link copied. Sending messages to {channel} is unavailable for this account.",

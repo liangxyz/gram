@@ -623,7 +623,7 @@ void AddForwardToTargetAction(
 			return;
 		}
 		const auto weak = base::make_weak(list);
-		AddForwardToLinkTargetAction(
+		AddForwardAsCopyToTargetAction(
 			menu,
 			controller,
 			ExtractIdsList(request.selectedItems),
@@ -650,7 +650,7 @@ void AddForwardToTargetAction(
 			}
 		}
 	}
-	AddForwardToLinkTargetAction(
+	AddForwardAsCopyToTargetAction(
 		menu,
 		controller,
 		(asGroup
@@ -2142,7 +2142,7 @@ void EditTagBox(
 	return unique;
 }
 
-struct ForwardToLinkTargetRequest {
+struct ForwardAsCopyRequest {
 	MessageIdsList ids;
 	PeerId peerId = 0;
 	MsgId topicRootId = 0;
@@ -2152,12 +2152,12 @@ struct ForwardToLinkTargetRequest {
 	bool topicRequested = false;
 };
 
-// Forwards the items to the link target with sender names dropped, using
-// the checks of the "Forward as copy" box: send rights and slowmode through
-// GetErrorForSending, then the paid messages confirmation.
-void ForwardToLinkTarget(
+// Forwards the items to the ForwardTargetChat option with sender names
+// dropped, using the checks of the "Forward as copy" box: send rights and
+// slowmode through GetErrorForSending, then the paid messages confirmation.
+void ForwardAsCopyToTarget(
 		std::shared_ptr<Main::SessionShow> show,
-		ForwardToLinkTargetRequest request) {
+		ForwardAsCopyRequest request) {
 	if (!show->valid()) {
 		return;
 	}
@@ -2173,7 +2173,7 @@ void ForwardToLinkTarget(
 		// The send rights check needs the topic itself, load it first.
 		request.topicRequested = true;
 		forum->requestTopic(topicRootId, crl::guard(session, [=] {
-			ForwardToLinkTarget(show, request);
+			ForwardAsCopyToTarget(show, request);
 		}));
 		return;
 	}
@@ -2245,7 +2245,7 @@ void ForwardToLinkTarget(
 		::ShowSendPaidConfirm(show, peer, *details, [=] {
 			auto approved = request;
 			approved.starsApproved = stars;
-			ForwardToLinkTarget(show, std::move(approved));
+			ForwardAsCopyToTarget(show, std::move(approved));
 		});
 		return;
 	}
@@ -2523,7 +2523,7 @@ void SendPostLinksToChannel(
 			name));
 }
 
-void AddForwardToLinkTargetAction(
+void AddForwardAsCopyToTargetAction(
 		not_null<Ui::PopupMenu*> menu,
 		not_null<Window::SessionController*> controller,
 		const MessageIdsList &ids,
@@ -2544,7 +2544,7 @@ void AddForwardToLinkTargetAction(
 	}
 	const auto target = ParseLinkTarget(
 		session,
-		EnhancedSettings::Get(EnhancedSettings::Option::LinkTargetChannel));
+		EnhancedSettings::Get(EnhancedSettings::Option::ForwardTargetChat));
 	if (!target.peer) {
 		return;
 	}
@@ -2559,7 +2559,7 @@ void AddForwardToLinkTargetAction(
 				lt_channel,
 				LinkTargetName(target)),
 		[=] {
-			ForwardToLinkTarget(controller->uiShow(), {
+			ForwardAsCopyToTarget(controller->uiShow(), {
 				.ids = ids,
 				.peerId = peerId,
 				.topicRootId = topicRootId,

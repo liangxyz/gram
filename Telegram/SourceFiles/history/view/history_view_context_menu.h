@@ -110,7 +110,7 @@ void SendPostLinksToChannel(
 	MsgId topicRootId,
 	PeerId monoforumPeerId,
 	Context context);
-void AddForwardToLinkTargetAction(
+void AddForwardAsCopyToTargetAction(
 	not_null<Ui::PopupMenu*> menu,
 	not_null<Window::SessionController*> controller,
 	const MessageIdsList &ids,

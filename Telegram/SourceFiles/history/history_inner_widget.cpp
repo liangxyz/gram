@@ -3702,7 +3702,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				_menu->addAction(tr::lng_context_forward_selected_no_quote(tr::now), [=] {
 					_widget->forwardNoQuoteSelected();
 				}, &st::menuIconForward);
-				HistoryView::AddForwardToLinkTargetAction(
+				HistoryView::AddForwardAsCopyToTargetAction(
 					_menu.get(),
 					controller,
 					getSelectedForwardItems(),
@@ -3777,7 +3777,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 							}
 						}, &st::menuIconForward);
 					}
-					HistoryView::AddForwardToLinkTargetAction(
+					HistoryView::AddForwardAsCopyToTargetAction(
 						_menu.get(),
 						controller,
 						{ 1, itemId },
@@ -4205,7 +4205,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				_menu->addAction(tr::lng_context_forward_selected_no_quote(tr::now), [=] {
 					_widget->forwardNoQuoteSelected();
 				}, &st::menuIconForward);
-				HistoryView::AddForwardToLinkTargetAction(
+				HistoryView::AddForwardAsCopyToTargetAction(
 					_menu.get(),
 					controller,
 					getSelectedForwardItems(),
@@ -4279,7 +4279,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 							}
 						}, &st::menuIconForward);
 					}
-					HistoryView::AddForwardToLinkTargetAction(
+					HistoryView::AddForwardAsCopyToTargetAction(
 						_menu.get(),
 						controller,
 						session->data().itemOrItsGroup(item),
