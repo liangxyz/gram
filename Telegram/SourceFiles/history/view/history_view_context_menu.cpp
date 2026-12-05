@@ -2249,6 +2249,23 @@ void SendPostLinksToChannel(
 				name));
 		return;
 	}
+	if (!BotUse::Selected(history)) {
+		// The request carries only the message count, so this call
+		// applies the slowmode rules; BotUse queues its own sends.
+		const auto slowmode = ::GetErrorForSending(peer, {
+			.topicRootId = topicRootId,
+			.messagesCount = int(links.size()),
+		});
+		if (slowmode) {
+			show->showToast((multiple
+				? tr::lng_context_links_send_error
+				: tr::lng_context_link_send_error)(
+					tr::now,
+					lt_error,
+					slowmode.text));
+			return;
+		}
+	}
 	for (const auto &link : links) {
 		auto action = Api::SendAction(history);
 		if (topicRootId) {
