@@ -2076,11 +2076,15 @@ void EditTagBox(
 		return std::make_pair(item->date(), item->id.bare);
 	});
 	auto albums = base::flat_set<MessageGroupId>();
-	result.erase(ranges::remove_if(result, [&](not_null<HistoryItem*> item) {
+	auto unique = std::vector<not_null<HistoryItem*>>();
+	unique.reserve(result.size());
+	for (const auto item : result) {
 		const auto groupId = item->groupId();
-		return groupId && !albums.emplace(groupId).second;
-	}), end(result));
-	return result;
+		if (!groupId || albums.emplace(groupId).second) {
+			unique.push_back(item);
+		}
+	}
+	return unique;
 }
 
 } // namespace
