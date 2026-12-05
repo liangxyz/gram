@@ -3688,6 +3688,11 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				HistoryView::Context::History);
 		}
 		if (isUponSelected > 1) {
+			HistoryView::AddSendPostLinksToChannelAction(
+				_menu.get(),
+				controller,
+				getSelectedItems(),
+				HistoryView::Context::History);
 			if (!BotUse::Selected(_history)
 				&& selectedState.count > 0
 				&& selectedState.canForwardCount == selectedState.count) {
@@ -4175,6 +4180,11 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 			}
 		}
 		if (isUponSelected > 1) {
+			HistoryView::AddSendPostLinksToChannelAction(
+				_menu.get(),
+				controller,
+				getSelectedItems(),
+				HistoryView::Context::History);
 			if (!BotUse::Selected(_history)
 				&& selectedState.count > 0
 				&& selectedState.count == selectedState.canForwardCount) {

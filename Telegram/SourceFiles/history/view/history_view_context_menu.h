@@ -98,9 +98,14 @@ void AddSendPostLinkToChannelAction(
 	not_null<Window::SessionController*> controller,
 	not_null<HistoryItem*> item,
 	Context context);
-void SendPostLinkToChannel(
+void AddSendPostLinksToChannelAction(
+	not_null<Ui::PopupMenu*> menu,
+	not_null<Window::SessionController*> controller,
+	const MessageIdsList &ids,
+	Context context);
+void SendPostLinksToChannel(
 	std::shared_ptr<Main::SessionShow> show,
-	FullMsgId itemId,
+	const MessageIdsList &itemIds,
 	PeerId peerId,
 	MsgId topicRootId,
 	PeerId monoforumPeerId,

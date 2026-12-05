@@ -1620,6 +1620,11 @@ void ListWidget::showContextMenu(
 		}
 	}
 	if (overSelected == SelectionState::OverSelectedItems) {
+		HistoryView::AddSendPostLinksToChannelAction(
+			_contextMenu.get(),
+			_controller->parentController(),
+			collectSelectedIds(),
+			HistoryView::Context::History);
 		if (canToggleStoryPinAll()) {
 			const auto toProfile = !allInProfile();
 			_contextMenu->addAction(
@@ -1700,6 +1705,11 @@ void ListWidget::showContextMenu(
 				}
 			}
 			HistoryView::AddPostLinkAction(
+				_contextMenu.get(),
+				_controller->parentController(),
+				item,
+				HistoryView::Context::History);
+			HistoryView::AddSendPostLinkToChannelAction(
 				_contextMenu.get(),
 				_controller->parentController(),
 				item,

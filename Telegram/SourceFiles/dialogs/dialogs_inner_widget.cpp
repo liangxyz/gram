@@ -4146,6 +4146,11 @@ void InnerWidget::fillSearchResultMenu(
 		controller,
 		item,
 		HistoryView::Context::History);
+	HistoryView::AddSendPostLinkToChannelAction(
+		menu,
+		controller,
+		item,
+		HistoryView::Context::History);
 	if (item->allowsForward()) {
 		menu->addAction(tr::lng_context_forward_msg(tr::now), [=] {
 			if (EnhancedSettings::Get(

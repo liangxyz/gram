@@ -580,6 +580,31 @@ History *MenuHistory(const ContextMenuRequest &request) {
 	return nullptr;
 }
 
+void AddSendLinksToTargetAction(
+		not_null<Ui::PopupMenu*> menu,
+		const ContextMenuRequest &request) {
+	const auto controller = request.navigation->parentController();
+	const auto context = request.view
+		? request.view->context()
+		: Context::History;
+	if (request.overSelection && request.selectedItems.size() > 1) {
+		AddSendPostLinksToChannelAction(
+			menu,
+			controller,
+			ExtractIdsList(request.selectedItems),
+			context);
+		return;
+	}
+	const auto item = request.item;
+	if (!item || request.pointState == PointState::Outside) {
+		return;
+	} else if (request.link
+		&& !request.link->copyToClipboardContextItemText().isEmpty()) {
+		return;
+	}
+	AddSendPostLinkToChannelAction(menu, controller, item, context);
+}
+
 bool AddForwardSelectedAction(
 		not_null<Ui::PopupMenu*> menu,
 		const ContextMenuRequest &request,
@@ -1783,6 +1808,7 @@ void AddMessageActions(
 		const ContextMenuRequest &request,
 		not_null<ListWidget*> list) {
 	AddPostLinkAction(menu, request);
+	AddSendLinksToTargetAction(menu, request);
 	AddMsgsFromUserAction(menu, request, list);
 	AddForwardAction(menu, request, list);
 	AddRepeaterAction(menu, request, list);
@@ -2106,7 +2132,6 @@ void AddPostLinkAction(
 			: tr::lng_context_copy_post_link)(tr::now),
 		[=] { CopyPostLink(controller, itemId, context); },
 		&st::menuIconLink);
-	AddSendPostLinkToChannelAction(menu, controller, item, context);
 }
 
 void AddSendPostLinkToChannelAction(
@@ -2114,28 +2139,46 @@ void AddSendPostLinkToChannelAction(
 		not_null<Window::SessionController*> controller,
 		not_null<HistoryItem*> item,
 		Context context) {
-	if (!item->hasDirectLink() || IsAnchoredEphemeral(item)) {
+	AddSendPostLinksToChannelAction(
+		menu,
+		controller,
+		MessageIdsList(1, item->fullId()),
+		context);
+}
+
+void AddSendPostLinksToChannelAction(
+		not_null<Ui::PopupMenu*> menu,
+		not_null<Window::SessionController*> controller,
+		const MessageIdsList &ids,
+		Context context) {
+	const auto session = &controller->session();
+	const auto linked = ranges::count_if(ids, [&](FullMsgId id) {
+		const auto item = session->data().message(id);
+		return item && item->hasDirectLink() && !IsAnchoredEphemeral(item);
+	});
+	if (!linked) {
 		return;
 	}
 	const auto target = ParseLinkTarget(
-		&controller->session(),
+		session,
 		EnhancedSettings::Get(EnhancedSettings::Option::LinkTargetChannel));
 	if (!target.peer) {
 		return;
 	}
-	const auto itemId = item->fullId();
 	const auto peerId = target.peer->id;
 	const auto topicRootId = target.topicRootId;
 	const auto monoforumPeerId = target.monoforumPeerId;
 	menu->addAction(
-		tr::lng_context_send_link_to_channel(
-			tr::now,
-			lt_channel,
-			LinkTargetName(target)),
+		((linked > 1)
+			? tr::lng_context_send_links_to_channel
+			: tr::lng_context_send_link_to_channel)(
+				tr::now,
+				lt_channel,
+				LinkTargetName(target)),
 		[=] {
-			SendPostLinkToChannel(
+			SendPostLinksToChannel(
 				controller->uiShow(),
-				itemId,
+				ids,
 				peerId,
 				topicRootId,
 				monoforumPeerId,
@@ -2144,23 +2187,41 @@ void AddSendPostLinkToChannelAction(
 		&st::menuIconShare);
 }
 
-void SendPostLinkToChannel(
+void SendPostLinksToChannel(
 		std::shared_ptr<Main::SessionShow> show,
-		FullMsgId itemId,
+		const MessageIdsList &itemIds,
 		PeerId peerId,
 		MsgId topicRootId,
 		PeerId monoforumPeerId,
 		Context context) {
 	const auto session = &show->session();
-	const auto item = session->data().message(itemId);
 	const auto peer = session->data().peerLoaded(peerId);
-	if (!item || !item->hasDirectLink() || !peer) {
+	if (!peer) {
 		return;
 	}
-	const auto link = session->api().exportDirectMessageLink(
-		item,
-		(context == Context::Replies));
-	QGuiApplication::clipboard()->setText(link);
+	auto items = std::vector<not_null<HistoryItem*>>();
+	items.reserve(itemIds.size());
+	for (const auto &itemId : itemIds) {
+		const auto item = session->data().message(itemId);
+		if (item && item->hasDirectLink() && !IsAnchoredEphemeral(item)) {
+			items.push_back(item);
+		}
+	}
+	if (items.empty()) {
+		return;
+	}
+	ranges::sort(items, ranges::less(), [](not_null<HistoryItem*> item) {
+		return std::make_pair(item->date(), item->id.bare);
+	});
+	auto links = QStringList();
+	links.reserve(items.size());
+	for (const auto item : items) {
+		links.push_back(session->api().exportDirectMessageLink(
+			item,
+			(context == Context::Replies)));
+	}
+	QGuiApplication::clipboard()->setText(links.join(QChar('\n')));
+	const auto multiple = (links.size() > 1);
 	const auto topic = peer->forumTopicFor(topicRootId);
 	const auto name = LinkTargetName({
 		.peer = peer,
@@ -2172,35 +2233,43 @@ void SendPostLinkToChannel(
 		? Data::CanSendTexts(topic)
 		: Data::CanSendTexts(peer, !topicRootId))
 		|| (monoforumPeerId && !peer->amMonoforumAdmin())) {
-		show->showToast(tr::lng_context_link_channel_unavailable(
-			tr::now,
-			lt_channel,
-			name));
+		show->showToast((multiple
+			? tr::lng_context_links_channel_unavailable
+			: tr::lng_context_link_channel_unavailable)(
+				tr::now,
+				lt_channel,
+				name));
 		return;
 	} else if (monoforumPeerId && BotUse::Selected(history)) {
-		show->showToast(tr::lng_context_link_bot_use_sublist_unavailable(
+		show->showToast((multiple
+			? tr::lng_context_links_bot_use_sublist_unavailable
+			: tr::lng_context_link_bot_use_sublist_unavailable)(
+				tr::now,
+				lt_channel,
+				name));
+		return;
+	}
+	for (const auto &link : links) {
+		auto action = Api::SendAction(history);
+		if (topicRootId) {
+			action.replyTo.messageId = FullMsgId(peer->id, topicRootId);
+			action.replyTo.topicRootId = topicRootId;
+		}
+		if (monoforumPeerId) {
+			action.replyTo.monoforumPeerId = monoforumPeerId;
+		}
+		action.clearDraft = false;
+		action.keepForwardDraft = true;
+		auto message = Api::MessageToSend(std::move(action));
+		message.textWithTags = { link };
+		session->api().sendMessage(std::move(message));
+	}
+	show->showToast((multiple
+		? tr::lng_context_links_sending_to_channel
+		: tr::lng_context_link_sending_to_channel)(
 			tr::now,
 			lt_channel,
 			name));
-		return;
-	}
-	auto action = Api::SendAction(history);
-	if (topicRootId) {
-		action.replyTo.messageId = FullMsgId(peer->id, topicRootId);
-		action.replyTo.topicRootId = topicRootId;
-	}
-	if (monoforumPeerId) {
-		action.replyTo.monoforumPeerId = monoforumPeerId;
-	}
-	action.clearDraft = false;
-	action.keepForwardDraft = true;
-	auto message = Api::MessageToSend(std::move(action));
-	message.textWithTags = { link };
-	session->api().sendMessage(std::move(message));
-	show->showToast(tr::lng_context_link_sending_to_channel(
-		tr::now,
-		lt_channel,
-		name));
 }
 
 std::optional<QString> CurrentVoiceTimecode(FullMsgId itemId) {
