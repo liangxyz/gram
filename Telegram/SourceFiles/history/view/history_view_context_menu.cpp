@@ -59,6 +59,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_stories.h"
 #include "data/data_user.h"
 #include "facades.h"
+#include "history/view/controls/history_view_forward_panel.h"
 #include "history/view/controls/history_view_suggest_options.h"
 #include "history/view/media/menu/history_view_poll_menu.h"
 #include "history/view/media/history_view_media.h"
@@ -2184,6 +2185,15 @@ void ForwardToLinkTarget(
 	});
 	if (monoforumPeerId && !peer->amMonoforumAdmin()) {
 		show->showToast(tr::lng_context_forward_target_unavailable(
+			tr::now,
+			lt_channel,
+			name));
+		return;
+	} else if (!HistoryView::Controls::CanHideForwardAuthor(session, items)) {
+		// ApiWrap::forwardMessages would normalize NoSenderNames back to
+		// PreserveInfo here (forced forwarded info, rich pages), so stop
+		// before payment and sending; the selection stays as it is.
+		show->showToast(tr::lng_context_forward_target_author_required(
 			tr::now,
 			lt_channel,
 			name));

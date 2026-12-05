@@ -85,6 +85,7 @@
     "lng_context_forward_selected_to_target": "Forward Selected as Copy to {channel}",
     "lng_context_forward_target_unavailable": "Forwarding to {channel} is unavailable for this account.",
     "lng_context_forward_target_price_loading": "Checking the message price in {channel}. Try again in a moment.",
+    "lng_context_forward_target_author_required": "These messages keep their original author when forwarded, so forwarding them as a copy to {channel} is unavailable.",
     "lng_settings_show_scheduled_button": "Always show scheduled button",
     "lng_settings_show_recent_forward_targets": "Show recent forward targets",
     "lng_settings_voice_chat": "Voice Chat",
