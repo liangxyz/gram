@@ -2059,6 +2059,30 @@ void EditTagBox(
 	return result;
 }
 
+// Items whose links the link target receives, in date order. An album
+// counts as one message, represented by its first collected item.
+[[nodiscard]] std::vector<not_null<HistoryItem*>> CollectPostLinkItems(
+		not_null<Main::Session*> session,
+		const MessageIdsList &ids) {
+	auto result = std::vector<not_null<HistoryItem*>>();
+	result.reserve(ids.size());
+	for (const auto &id : ids) {
+		const auto item = session->data().message(id);
+		if (item && item->hasDirectLink() && !IsAnchoredEphemeral(item)) {
+			result.push_back(item);
+		}
+	}
+	ranges::sort(result, ranges::less(), [](not_null<HistoryItem*> item) {
+		return std::make_pair(item->date(), item->id.bare);
+	});
+	auto albums = base::flat_set<MessageGroupId>();
+	result.erase(ranges::remove_if(result, [&](not_null<HistoryItem*> item) {
+		const auto groupId = item->groupId();
+		return groupId && !albums.emplace(groupId).second;
+	}), end(result));
+	return result;
+}
+
 } // namespace
 
 LinkTarget ParseLinkTarget(
@@ -2152,10 +2176,7 @@ void AddSendPostLinksToChannelAction(
 		const MessageIdsList &ids,
 		Context context) {
 	const auto session = &controller->session();
-	const auto linked = ranges::count_if(ids, [&](FullMsgId id) {
-		const auto item = session->data().message(id);
-		return item && item->hasDirectLink() && !IsAnchoredEphemeral(item);
-	});
+	const auto linked = int(CollectPostLinkItems(session, ids).size());
 	if (!linked) {
 		return;
 	}
@@ -2199,20 +2220,10 @@ void SendPostLinksToChannel(
 	if (!peer) {
 		return;
 	}
-	auto items = std::vector<not_null<HistoryItem*>>();
-	items.reserve(itemIds.size());
-	for (const auto &itemId : itemIds) {
-		const auto item = session->data().message(itemId);
-		if (item && item->hasDirectLink() && !IsAnchoredEphemeral(item)) {
-			items.push_back(item);
-		}
-	}
+	const auto items = CollectPostLinkItems(session, itemIds);
 	if (items.empty()) {
 		return;
 	}
-	ranges::sort(items, ranges::less(), [](not_null<HistoryItem*> item) {
-		return std::make_pair(item->date(), item->id.bare);
-	});
 	auto links = QStringList();
 	links.reserve(items.size());
 	for (const auto item : items) {
