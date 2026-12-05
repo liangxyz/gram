@@ -4282,7 +4282,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 					HistoryView::AddForwardToLinkTargetAction(
 						_menu.get(),
 						controller,
-						session().data().itemOrItsGroup(item),
+						session->data().itemOrItsGroup(item),
 						false);
 				}
 				if (!HistoryView::AddBotUseRepeaterAction(_menu, _history, item)
