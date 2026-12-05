@@ -9427,6 +9427,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_context_forward_target_unavailable" = "Forwarding to {channel} is unavailable for this account.";
 "lng_context_forward_target_price_loading" = "Checking the message price in {channel}. Try again in a moment.";
 "lng_context_forward_target_author_required" = "These messages keep their original author when forwarded, so forwarding them as a copy to {channel} is unavailable.";
+"lng_context_forward_target_topic_missing" = "The topic selected in {channel} is unavailable. Choose the chat again in Settings.";
+"lng_context_forward_target_game" = "Channels can't receive games, so forwarding them to {channel} is unavailable.";
 "lng_settings_mpris_call_hangup" = "Use media controls to accept or hangup";
 "lng_settings_enhanced" = "Enhanced Settings";
 "lng_bot_use_settings" = "BotUse Settings";

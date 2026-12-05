@@ -3705,7 +3705,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				HistoryView::AddForwardToLinkTargetAction(
 					_menu.get(),
 					controller,
-					getSelectedItems(),
+					getSelectedForwardItems(),
 					true,
 					crl::guard(this, [=] { _widget->clearSelected(); }));
 				_menu->addAction(tr::lng_forward_to_saved_message(tr::now), [=] {
@@ -4208,7 +4208,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				HistoryView::AddForwardToLinkTargetAction(
 					_menu.get(),
 					controller,
-					getSelectedItems(),
+					getSelectedForwardItems(),
 					true,
 					crl::guard(this, [=] { _widget->clearSelected(); }));
 				_menu->addAction(tr::lng_forward_to_saved_message(tr::now), [=] {

@@ -2158,6 +2158,9 @@ struct ForwardToLinkTargetRequest {
 void ForwardToLinkTarget(
 		std::shared_ptr<Main::SessionShow> show,
 		ForwardToLinkTargetRequest request) {
+	if (!show->valid()) {
+		return;
+	}
 	const auto session = &show->session();
 	const auto peer = session->data().peerLoaded(request.peerId);
 	auto items = session->data().idsToItems(request.ids);
@@ -2183,8 +2186,26 @@ void ForwardToLinkTarget(
 		.topicRootId = topicRootId,
 		.monoforumPeerId = monoforumPeerId,
 	});
+	const auto isGame = [](not_null<HistoryItem*> item) {
+		const auto media = item->media();
+		return item->getMessageBot() && media && media->game();
+	};
 	if (monoforumPeerId && !peer->amMonoforumAdmin()) {
 		show->showToast(tr::lng_context_forward_target_unavailable(
+			tr::now,
+			lt_channel,
+			name));
+		return;
+	} else if (topicRootId && !peer->forumTopicFor(topicRootId)) {
+		// The topic was requested once above and is still missing.
+		show->showToast(tr::lng_context_forward_target_topic_missing(
+			tr::now,
+			lt_channel,
+			name));
+		return;
+	} else if (peer->isBroadcast() && ranges::any_of(items, isGame)) {
+		// Same target rule as the forward box filter for games.
+		show->showToast(tr::lng_context_forward_target_game(
 			tr::now,
 			lt_channel,
 			name));
@@ -2228,15 +2249,29 @@ void ForwardToLinkTarget(
 		});
 		return;
 	}
+	auto sendTopicRootId = topicRootId;
+	if (!topicRootId && !monoforumPeerId) {
+		// A bot root target where the user creates topics gets a new topic,
+		// the same routing as ShareBox::DefaultForwardCallback.
+		const auto botForum = peer->forum();
+		if (botForum
+			&& botForum->bot()
+			&& Data::IsBotUserCreatesTopics(peer)) {
+			const auto topic = botForum->reserveNewBotTopic();
+			Assert(topic != nullptr);
+			sendTopicRootId = topic->topicRootId();
+		}
+	}
 	auto action = Api::SendAction(history);
-	if (topicRootId) {
-		action.replyTo.messageId = FullMsgId(peer->id, topicRootId);
-		action.replyTo.topicRootId = topicRootId;
+	if (sendTopicRootId) {
+		action.replyTo.messageId = FullMsgId(peer->id, sendTopicRootId);
+		action.replyTo.topicRootId = sendTopicRootId;
 	}
 	if (monoforumPeerId) {
 		action.replyTo.monoforumPeerId = monoforumPeerId;
 	}
 	action.clearDraft = false;
+	action.keepForwardDraft = true;
 	action.options.starsApproved = request.starsApproved;
 	const auto phraseArgs = ChatHelpers::ForwardedMessagePhraseArgs{
 		.toCount = 1,
@@ -2497,8 +2532,18 @@ void AddForwardToLinkTargetAction(
 	if (ids.empty()) {
 		return;
 	}
+	const auto session = &controller->session();
+	for (const auto &id : ids) {
+		const auto item = session->data().message(id);
+		if (item && item->isSavedMusicItem()) {
+			// ApiWrap::forwardMessages sends saved music through
+			// SendExistingDocument and reports success right away, ahead of
+			// the server reply, so this action skips such selections.
+			return;
+		}
+	}
 	const auto target = ParseLinkTarget(
-		&controller->session(),
+		session,
 		EnhancedSettings::Get(EnhancedSettings::Option::LinkTargetChannel));
 	if (!target.peer) {
 		return;
